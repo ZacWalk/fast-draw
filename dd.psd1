@@ -11,6 +11,10 @@
             debug = 'x64-debug'
             release = 'x64-release'
         }
+        'x64-linux' = @{
+            debug = 'linux-debug'
+            release = 'linux-release'
+        }
     }
     targets = @(
         @{

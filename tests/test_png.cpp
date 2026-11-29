@@ -68,7 +68,7 @@ namespace
 	core::surface_ptr Surface(int width, int height, std::uint32_t colour)
 	{
 		auto surface = std::make_shared<core::surface>();
-		surface->alloc(width, height, core::texture_format::ARGB, core::orientation::top_left);
+		surface->alloc(width, height, core::pixel_format::bgra8, core::orientation::top_left);
 		for (int y = 0; y < height; ++y)
 			for (int x = 0; x < width; ++x) surface->set_pixel(x, y, colour);
 		return surface;
@@ -135,19 +135,20 @@ TEST(LibfilesPngBoundaryAcceptsSurfaceBgra)
 	const auto surface = Surface(2, 1, 0xFF102030);
 	surface->set_pixel(0, 0, 0x80402010);
 
-	libfiles::image_view image;
-	image.pixels = surface->pixels();
-	image.stride = surface->stride();
-	image.width = 2;
-	image.height = 1;
-	image.format = libfiles::pixel_format::bgra8;
+	const auto image = core::view_as<libfiles::image_view>(surface->view());
+	CHECK_EQ(image.width, 2);
+	CHECK_EQ(image.height, 1);
+	CHECK(image.format == libfiles::pixel_format::bgra8);
+	CHECK_EQ(image.orientation, static_cast<std::uint16_t>(1));
+	CHECK(image.valid());
 
-	const libfiles::encoded encoded = libfiles::encode_png(image, 1, {});
-	CHECK(encoded.data.size() > 8);
-	CHECK_EQ(encoded.data[0], static_cast<std::uint8_t>(0x89));
-	CHECK_EQ(encoded.data[1], static_cast<std::uint8_t>('P'));
-	CHECK_EQ(encoded.data[2], static_cast<std::uint8_t>('N'));
-	CHECK_EQ(encoded.data[3], static_cast<std::uint8_t>('G'));
+	const auto encoded = libfiles::encode_png(image, {});
+	CHECK(encoded.has_value());
+	CHECK(encoded->data.size() > 8);
+	CHECK_EQ(encoded->data[0], static_cast<std::uint8_t>(0x89));
+	CHECK_EQ(encoded->data[1], static_cast<std::uint8_t>('P'));
+	CHECK_EQ(encoded->data[2], static_cast<std::uint8_t>('N'));
+	CHECK_EQ(encoded->data[3], static_cast<std::uint8_t>('G'));
 }
 
 TEST(SharedPixelSurfaceDrawContextWritesPixels)

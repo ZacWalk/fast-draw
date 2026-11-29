@@ -13,29 +13,33 @@ namespace
 	// Text is inset from the shape outline by this many document units.
 	constexpr long kLabelInset = 6;
 
-	Json RectToJson(const Rect& rect)
+	void RectToJson(const Rect& rect, JsonWriter& out)
 	{
-		Json json = Json::MakeObject();
-		json.Set("left", Json(rect.left));
-		json.Set("top", Json(rect.top));
-		json.Set("right", Json(rect.right));
-		json.Set("bottom", Json(rect.bottom));
-		return json;
+		out.StartObject();
+		out.Key("left");
+		out.Int(rect.left);
+		out.Key("top");
+		out.Int(rect.top);
+		out.Key("right");
+		out.Int(rect.right);
+		out.Key("bottom");
+		out.Int(rect.bottom);
+		out.EndObject();
 	}
 
 	// A document is untrusted input; keep coordinates far away from the range where
 	// inflating a rectangle would overflow.
-	constexpr long kCoordinateLimit = 1'000'000;
+	constexpr int kCoordinateLimit = 1'000'000;
 
-	long CoordinateFromJson(const Json& value)
+	int CoordinateFromJson(const JsonValue& rect, const char* name)
 	{
-		return (std::clamp)(static_cast<long>(value.AsInt()), -kCoordinateLimit, kCoordinateLimit);
+		return (std::clamp)(JsonInt(rect, name, 0), -kCoordinateLimit, kCoordinateLimit);
 	}
 
-	Rect RectFromJson(const Json& json)
+	Rect RectFromJson(const JsonValue& json)
 	{
-		return Rect(CoordinateFromJson(json["left"]), CoordinateFromJson(json["top"]),
-		            CoordinateFromJson(json["right"]), CoordinateFromJson(json["bottom"]));
+		return Rect(CoordinateFromJson(json, "left"), CoordinateFromJson(json, "top"),
+		            CoordinateFromJson(json, "right"), CoordinateFromJson(json, "bottom"));
 	}
 
 	// Arrow heads scale with the line so they stay in proportion.
@@ -63,23 +67,30 @@ namespace
 
 } // namespace
 
-Json DrawObj::ToJson() const
+void DrawObj::ToJson(JsonWriter& out) const
 {
-	Json json = Json::MakeObject();
-	json.Set("shape", Json(ShapeKindName(kind)));
-	json.Set("position", RectToJson(position));
-	json.Set("style", StyleToJson(style));
-	if (!text.empty()) json.Set("text", Json(Utf8Encode(text)));
-	return json;
+	out.StartObject();
+	out.Key("shape");
+	WriteJsonString(out, ShapeKindName(kind));
+	out.Key("position");
+	RectToJson(position, out);
+	out.Key("style");
+	StyleToJson(style, out);
+	if (!text.empty())
+	{
+		out.Key("text");
+		out.String(Utf8Encode(text));
+	}
+	out.EndObject();
 }
 
-DrawObj DrawObj::FromJson(const Json& json)
+DrawObj DrawObj::FromJson(const JsonValue& json)
 {
 	DrawObj object;
-	object.kind = ShapeKindFromName(json["shape"].AsString(), ShapeKind::Rectangle);
-	object.position = RectFromJson(json["position"]);
-	object.style = StyleFromJson(json["style"]);
-	object.text = Utf8Decode(json["text"].AsString());
+	object.kind = ShapeKindFromName(core::json::safe_string(json, "shape"), ShapeKind::Rectangle);
+	object.position = RectFromJson(core::json::safe_object(json, "position"));
+	object.style = StyleFromJson(core::json::safe_object(json, "style"));
+	object.text = Utf8Decode(core::json::safe_string(json, "text"));
 	return object;
 }
 
@@ -117,7 +128,7 @@ void DrawObj::Draw(render::draw_context& dc, const Transform& transform) const
 	Path heads;
 	if (style.endArrow) BuildArrowHead(end, start, size, heads);
 	if (style.startArrow) BuildArrowHead(start, end, size, heads);
-	ui::DrawPath(dc, heads, {.fill = ui::ToCoreColor(style.line)});
+	ui::DrawPath(dc, heads, {.fill = ui::ToCoreColor(style.line), .border = {}});
 }
 
 render::font_face CreateStyleFont(const Style& style, const float scale)
@@ -224,8 +235,8 @@ Point DrawObj::Handle(int index) const
 {
 	if (IsLinear(kind)) return index == 0 ? position.TopLeft() : position.BottomRight();
 
-	const long midX = (position.left + position.right) / 2;
-	const long midY = (position.top + position.bottom) / 2;
+	const std::int32_t midX = (position.left + position.right) / 2;
+	const std::int32_t midY = (position.top + position.bottom) / 2;
 
 	switch (index)
 	{

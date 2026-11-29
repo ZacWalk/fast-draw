@@ -116,10 +116,10 @@ void StylePanel::Layout()
 
 	placeHeader(2);
 	Bounds(Item::TextColour) = Rect{left, y, left + swatch, y + row};
-	Bounds(Item::SizeDown) = Rect{left + swatch + gap, y, left + swatch + gap + stepper, y + row};
-	sizeValue_ = Rect{left + swatch + gap * 2 + stepper, y, left + swatch + gap * 2 + stepper * 2, y + row};
-	Bounds(Item::SizeUp) = Rect{left + swatch + gap * 3 + stepper * 2, y, left + swatch + gap * 3 + stepper * 3,
-	                            y + row};
+	// The size's stepper sits at the right, as the line width's does.
+	Bounds(Item::SizeDown) = Rect{right - stepper * 2 - gap, y, right - stepper - gap, y + row};
+	Bounds(Item::SizeUp) = Rect{right - stepper, y, right, y + row};
+	sizeValue_ = Rect{left + swatch + gap * 2, y, right - stepper * 2 - gap * 2, y + row};
 	y += row;
 
 	contentHeight_ = y + padding;
@@ -173,11 +173,13 @@ void StylePanel::Render(render::draw_context& dc)
 	Chip(dc, dpiScale_, Bounds(Item::ArrowEnd), L"\u2014\u25b6", style_.endArrow, hot(Item::ArrowEnd));
 
 	ui::Swatch(dc, RectF::FromRect(Bounds(Item::TextColour)), style_.textColour, false, hot(Item::TextColour), radius);
+	ui::Text(dc, sizeValue_, L"Size " + std::to_wstring(style_.fontSize), ui::kText, ui::TextAlign::left,
+	         ui::Font(dpiScale_));
 	Chip(dc, dpiScale_, Bounds(Item::SizeDown), L"\u2212", false, hot(Item::SizeDown));
-	ui::Text(dc, sizeValue_, std::to_wstring(style_.fontSize), ui::kText, ui::TextAlign::center, ui::Font(dpiScale_));
 	Chip(dc, dpiScale_, Bounds(Item::SizeUp), L"+", false, hot(Item::SizeUp));
 
-	if (!hasSelection_)
+	// Said only where there is room for it below the controls.
+	if (!hasSelection_ && contentHeight_ + ui::Scale(dpiScale_, kRow - kPadding) <= extent_.cy)
 	{
 		Rect hint{ui::Scale(dpiScale_, kPadding), contentHeight_ - ui::Scale(dpiScale_, kPadding),
 		          extent_.cx - ui::Scale(dpiScale_, kPadding), contentHeight_ + ui::Scale(dpiScale_, kRow)};
@@ -229,29 +231,36 @@ void StylePanel::OnLeftUp(const Point point)
 	if (index >= 0 && index == pressed) Activate(static_cast<Item>(index));
 }
 
+void StylePanel::PickColour(const Item item, const Color initial, void (*set)(Style&, Color))
+{
+	if (!onPickColour) return;
+	onPickColour(initial, Bounds(item), [this, set](const Color colour)
+	{
+		set(style_, colour);
+		Publish();
+	});
+}
+
 void StylePanel::Activate(const Item item)
 {
-	auto pick = [this](Color& colour)
-	{
-		if (!onPickColour) return false;
-		if (auto chosen = onPickColour(colour))
-		{
-			colour = *chosen;
-			return true;
-		}
-		return false;
-	};
-
 	switch (item)
 	{
 	case Item::FillColour:
-		if (pick(style_.fill)) style_.hasFill = true;
-		break;
+		PickColour(item, style_.fill, [](Style& style, const Color colour)
+		{
+			style.fill = colour;
+			style.hasFill = true;
+		});
+		return;
 	case Item::FillToggle: style_.hasFill = !style_.hasFill; break;
 	case Item::GradientToggle: style_.gradient = !style_.gradient; break;
 	case Item::GradientColour:
-		if (pick(style_.fillEnd)) style_.gradient = true;
-		break;
+		PickColour(item, style_.fillEnd, [](Style& style, const Color colour)
+		{
+			style.fillEnd = colour;
+			style.gradient = true;
+		});
+		return;
 	case Item::Direction0:
 	case Item::Direction1:
 		style_.gradientDirection = static_cast<GradientDirection>(static_cast<int>(item) -
@@ -259,20 +268,68 @@ void StylePanel::Activate(const Item item)
 		style_.gradient = true;
 		break;
 	case Item::LineColour:
-		if (pick(style_.line)) style_.hasLine = true;
-		break;
+		PickColour(item, style_.line, [](Style& style, const Color colour)
+		{
+			style.line = colour;
+			style.hasLine = true;
+		});
+		return;
 	case Item::LineToggle: style_.hasLine = !style_.hasLine; break;
 	case Item::WidthDown: style_.lineWidth = (std::max)(1, style_.lineWidth - 1); break;
 	case Item::WidthUp: style_.lineWidth = (std::min)(40, style_.lineWidth + 1); break;
 	case Item::ArrowStart: style_.startArrow = !style_.startArrow; break;
 	case Item::ArrowEnd: style_.endArrow = !style_.endArrow; break;
-	case Item::TextColour: pick(style_.textColour); break;
+	case Item::TextColour:
+		PickColour(item, style_.textColour, [](Style& style, const Color colour) { style.textColour = colour; });
+		return;
 	case Item::SizeDown: style_.fontSize = (std::max)(6, style_.fontSize - 1); break;
 	case Item::SizeUp: style_.fontSize = (std::min)(96, style_.fontSize + 1); break;
 	case Item::Count: return;
 	}
 
 	Publish();
+}
+
+int StylePanel::ItemCount()
+{
+	return static_cast<int>(Item::Count);
+}
+
+Rect StylePanel::ItemBounds(const int item) const
+{
+	return item >= 0 && item < ItemCount() ? bounds_[static_cast<std::size_t>(item)] : Rect{};
+}
+
+std::string StylePanel::Describe(const int item)
+{
+	// clang-format off
+	static constexpr const char* kNames[] = {
+		"Fill colour", "Fill on or off", "Gradient on or off", "Gradient's end colour", "Gradient downwards",
+		"Gradient to the right", "Line colour", "Line on or off", "Thinner line", "Thicker line", "Arrow at the start",
+		"Arrow at the end", "Text colour", "Smaller text", "Larger text",
+	};
+	// clang-format on
+	static_assert(std::size(kNames) == static_cast<std::size_t>(Item::Count));
+	return item >= 0 && item < ItemCount() ? kNames[item] : std::string();
+}
+
+std::optional<bool> StylePanel::Checked(const int item) const
+{
+	switch (static_cast<Item>(item))
+	{
+	case Item::FillToggle: return style_.hasFill;
+	case Item::GradientToggle: return style_.gradient;
+	case Item::Direction0:
+	case Item::Direction1:
+	{
+		const int direction = item - static_cast<int>(Item::Direction0);
+		return style_.gradient && static_cast<int>(style_.gradientDirection) == direction;
+	}
+	case Item::LineToggle: return style_.hasLine;
+	case Item::ArrowStart: return style_.startArrow;
+	case Item::ArrowEnd: return style_.endArrow;
+	default: return std::nullopt;
+	}
 }
 
 void StylePanel::Publish()

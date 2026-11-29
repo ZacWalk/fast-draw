@@ -4,7 +4,7 @@
 #pragma once
 
 #include "geometry.h"
-#include "json.h"
+#include "json_io.h"
 
 #include <string>
 #include <string_view>
@@ -46,8 +46,8 @@ Color ColourFromHex(std::string_view text, Color fallback);
 // Reading ignores keys this version does not know - older documents also hold
 // dash styles, round joins, bold and italic - and a gradient direction other
 // than down or right reads as the fallback's.
-Json StyleToJson(const Style& style);
-Style StyleFromJson(const Json& json, const Style& fallback = {});
+void StyleToJson(const Style& style, JsonWriter& out);
+Style StyleFromJson(const JsonValue& json, const Style& fallback = {});
 
 // Copies across only the fields that differ between `before` and `after`, so
 // changing one sidebar control leaves the rest of a mixed selection alone.

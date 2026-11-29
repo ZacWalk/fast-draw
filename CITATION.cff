@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+title: "fast-draw"
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+authors:
+  - given-names: "Zac"
+    family-names: "Walker"
+    alias: "ZacWalk"
+    website: "https://github.com/ZacWalk"
+repository-code: "https://github.com/ZacWalk/fast-draw"
+abstract: >-
+  fast-draw is a small, fast vector drawing program for Windows and Linux, aimed
+  at system architecture diagrams and quick sketches. It is a C++20 application
+  on libdesktop: shapes and the app's own controls are drawn through
+  libdesktop's draw context, and PNG export goes through libfiles.
+keywords:
+  - "vector graphics"
+  - "drawing"
+  - "diagrams"
+  - "C++20"
+  - "libdesktop"
+license: MIT

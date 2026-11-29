@@ -2,6 +2,8 @@
 
 #include "shapes.h"
 
+#include "libdesktop/core/strings.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,6 +13,8 @@ namespace
 
 	constexpr int kHeaderHeight = 24;
 	constexpr int kCell = 44;
+	// A short sidebar gives the tools smaller cells, more to a row, down to this.
+	constexpr int kMinCell = 28;
 	constexpr int kPadding = 8;
 	constexpr int kDragThreshold = 5;
 
@@ -46,6 +50,22 @@ namespace
 		return point.x >= rect.left && point.x < rect.right && point.y >= rect.top && point.y < rect.bottom;
 	}
 
+	int RowsOf(const int width, const int cell, const double dpiScale)
+	{
+		const int columns = (std::max)(1, (width - ui::Scale(dpiScale, kPadding) * 2) / (std::max)(1, cell));
+		return (kEntryCount + columns - 1) / columns;
+	}
+
+	// The largest cell, from kCell down to kMinCell, whose rows all fit the palette's height.
+	int FitCell(const Size extent, const double dpiScale)
+	{
+		const int height = extent.cy - ui::Scale(dpiScale, kPadding) * 2 - ui::Scale(dpiScale, kHeaderHeight);
+		const int smallest = ui::Scale(dpiScale, kMinCell);
+		for (int cell = ui::Scale(dpiScale, kCell); cell > smallest; --cell)
+			if (RowsOf(extent.cx, cell, dpiScale) * cell <= height) return cell;
+		return smallest;
+	}
+
 	void DrawPointer(render::draw_context& dc, const RectF& box, const Color colour)
 	{
 		const float w = box.Width();
@@ -55,7 +75,7 @@ namespace
 		                       {box.left + w * 0.70f, box.top + h * 0.84f}, {box.left + w * 0.58f, box.top + h * 0.60f},
 		                       {box.left + w * 0.78f, box.top + h * 0.56f}};
 
-		dc.draw_polygon(ui::Points(points), {.fill = ui::ToCoreColor(colour)});
+		dc.draw_polygon(ui::Points(points), {.fill = ui::ToCoreColor(colour), .border = {}});
 	}
 
 } // namespace
@@ -64,6 +84,30 @@ void ShapePalette::SetExtent(const Size extent, const double dpiScale)
 {
 	extent_ = extent;
 	dpiScale_ = dpiScale;
+	cell_ = FitCell(extent, dpiScale);
+}
+
+int ShapePalette::MinimumHeight(const int width, const double dpiScale)
+{
+	const int cell = ui::Scale(dpiScale, kMinCell);
+	return ui::Scale(dpiScale, kPadding) * 2 + ui::Scale(dpiScale, kHeaderHeight) +
+	       RowsOf(width, cell, dpiScale) * cell;
+}
+
+int ShapePalette::Count()
+{
+	return kEntryCount;
+}
+
+std::string ShapePalette::Describe(const int index)
+{
+	if (index < 0 || index >= kEntryCount) return {};
+	return core::utf16_to_utf8(Entries()[static_cast<std::size_t>(index)].label);
+}
+
+bool ShapePalette::IsActive(const int index) const
+{
+	return index >= 0 && index < kEntryCount && Entries()[static_cast<std::size_t>(index)].tool == active_;
 }
 
 void ShapePalette::Invalidate()
@@ -80,20 +124,18 @@ void ShapePalette::SetActive(const Tool tool)
 
 int ShapePalette::Columns() const
 {
-	const int cell = ui::Scale(dpiScale_, kCell);
 	const int usable = extent_.cx - ui::Scale(dpiScale_, kPadding) * 2;
-	return (std::max)(1, usable / (std::max)(1, cell));
+	return (std::max)(1, usable / (std::max)(1, cell_));
 }
 
 Rect ShapePalette::CellBounds(const int index) const
 {
-	const int cell = ui::Scale(dpiScale_, kCell);
 	const int padding = ui::Scale(dpiScale_, kPadding);
 	const int columns = Columns();
 
-	const int x = padding + (index % columns) * cell;
-	const int y = padding + ui::Scale(dpiScale_, kHeaderHeight) + (index / columns) * cell;
-	return Rect{x, y, x + cell, y + cell};
+	const int x = padding + (index % columns) * cell_;
+	const int y = padding + ui::Scale(dpiScale_, kHeaderHeight) + (index / columns) * cell_;
+	return Rect{x, y, x + cell_, y + cell_};
 }
 
 int ShapePalette::HitTest(const Point point) const
@@ -109,13 +151,11 @@ void ShapePalette::Render(render::draw_context& dc)
 
 	const int padding = ui::Scale(dpiScale_, kPadding);
 	Rect header{padding, padding / 2, extent_.cx - padding, padding / 2 + ui::Scale(dpiScale_, kHeaderHeight)};
+	ui::Text(dc, header, L"Shapes", ui::kTextDim, ui::TextAlign::left, ui::Font(dpiScale_, true));
 
-	const int described = hot_ >= 0 ? hot_ : -1;
-	const std::wstring caption = described >= 0 ? Entries()[static_cast<std::size_t>(described)].label : L"Shapes";
-	ui::Text(dc, header, caption, described >= 0 ? ui::kText : ui::kTextDim, ui::TextAlign::left,
-	         ui::Font(dpiScale_, true));
-
-	const float radius = ui::ScaleF(dpiScale_, 6.0f);
+	// The cell's insets and corners keep their proportions as a short sidebar shrinks the cells.
+	const float unit = static_cast<float>(cell_) / static_cast<float>(kCell);
+	const float radius = 6.0f * unit;
 
 	for (int i = 0; i < kEntryCount; ++i)
 	{
@@ -124,14 +164,14 @@ void ShapePalette::Render(render::draw_context& dc)
 
 		const Entry& entry = Entries()[static_cast<std::size_t>(i)];
 		const bool active = entry.tool == active_;
-		const RectF bounds = RectF::FromRect(cell).Inflated(-ui::ScaleF(dpiScale_, 3.0f));
+		const RectF bounds = RectF::FromRect(cell).Inflated(-3.0f * unit);
 
 		if (active) ui::FillRoundRect(dc, bounds, radius, ui::kAccentSoft);
 		else if (i == hot_) ui::FillRoundRect(dc, bounds, radius, ui::kHover);
 
 		if (active) ui::FrameRoundRect(dc, bounds.Inflated(-0.5f), radius, ui::kAccent, 1.4f);
 
-		const RectF box = bounds.Inflated(-ui::ScaleF(dpiScale_, 9.0f));
+		const RectF box = bounds.Inflated(-9.0f * unit);
 		const Color ink = active ? ui::kAccent : ui::kText;
 
 		if (entry.tool.kind == Tool::Kind::Select)
@@ -142,7 +182,9 @@ void ShapePalette::Render(render::draw_context& dc)
 
 		if (entry.tool.kind == Tool::Kind::Text)
 		{
-			ui::Text(dc, box.ToRect(), L"A", ink, ui::TextAlign::center, ui::Font(dpiScale_, true));
+			// A letter as tall as the other tools' drawings, its capitals about seven tenths of a point size.
+			const int points = (std::max)(6, static_cast<int>(std::lround(box.Height() / dpiScale_ * 0.7)));
+			ui::Text(dc, box.ToRect(), L"A", ink, ui::TextAlign::center, ui::Font(dpiScale_, true, points));
 			continue;
 		}
 
@@ -158,8 +200,8 @@ void ShapePalette::Render(render::draw_context& dc)
 		if (entry.tool.shape == ShapeKind::Arrow)
 		{
 			Path head;
-			BuildArrowHead({box.right, box.top}, {box.left, box.bottom}, ui::ScaleF(dpiScale_, 9.0f), head);
-			ui::DrawPath(dc, head, {.fill = ui::ToCoreColor(ink)});
+			BuildArrowHead({box.right, box.top}, {box.left, box.bottom}, 9.0f * unit, head);
+			ui::DrawPath(dc, head, {.fill = ui::ToCoreColor(ink), .border = {}});
 		}
 	}
 

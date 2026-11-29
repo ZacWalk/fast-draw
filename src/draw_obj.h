@@ -30,8 +30,8 @@ public:
 	{
 	}
 
-	Json ToJson() const;
-	static DrawObj FromJson(const Json& json);
+	void ToJson(JsonWriter& out) const;
+	static DrawObj FromJson(const JsonValue& json);
 
 	// The outline in device pixels. Linear shapes stay open.
 	void BuildPath(const Transform& transform, Path& out) const;

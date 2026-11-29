@@ -603,7 +603,7 @@ void View::Copy()
 		if (const DrawObj* object = Find(id)) clones.push_back(*object);
 	}
 
-	const std::string text = ObjectsToJson(clones).Dump();
+	const std::string text = WriteJson([&clones](JsonWriter& out) { ObjectsToJson(clones, out); });
 	platform::set_clipboard(text);
 }
 
@@ -613,7 +613,7 @@ bool View::ClipboardHasObjects() const
 	if (!text || text->empty()) return false;
 	try
 	{
-		return Json::Parse(*text).IsArray();
+		return ParseJson(*text).IsArray();
 	}
 	catch (const std::exception&)
 	{
@@ -629,7 +629,7 @@ void View::Paste()
 	Document::ObjectList pasted;
 	try
 	{
-		pasted = ObjectsFromJson(Json::Parse(*text));
+		pasted = ObjectsFromJson(ParseJson(*text));
 	}
 	catch (const std::exception&)
 	{
@@ -1240,14 +1240,14 @@ bool View::OnCommand(int id)
 	{
 		if (onPickColour)
 		{
-			if (auto colour = onPickColour(document_->PaperColour()))
+			onPickColour(document_->PaperColour(), [this](const Color colour)
 			{
 				document_->BeginChange();
-				document_->SetPaperColour(*colour);
+				document_->SetPaperColour(colour);
 				document_->CommitChange();
 				Invalidate();
 				Changed();
-			}
+			});
 		}
 		return true;
 	}

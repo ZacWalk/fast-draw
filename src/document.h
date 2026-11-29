@@ -109,5 +109,5 @@ private:
 
 // Used for the document body and for the private clipboard format. Reading
 // leaves the ids unset; the document assigns them as the objects are added.
-Json ObjectsToJson(const Document::ObjectList& objects);
-Document::ObjectList ObjectsFromJson(const Json& json);
+void ObjectsToJson(const Document::ObjectList& objects, JsonWriter& out);
+Document::ObjectList ObjectsFromJson(const JsonValue& json);

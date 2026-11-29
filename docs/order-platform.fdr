@@ -1,0 +1,664 @@
+{
+  "format": "fast-draw",
+  "version": 2,
+  "units": "0.01in, origin at page centre, y up",
+  "page": {
+    "width": 1100,
+    "height": 850
+  },
+  "paperColour": "#ffffff",
+  "objects": [
+    {
+      "shape": "rectangle",
+      "position": {
+        "left": -525,
+        "top": 390,
+        "right": -150,
+        "bottom": 330
+      },
+      "style": {
+        "fill": {
+          "visible": false,
+          "colour": "#dce9fb",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": false,
+          "colour": "#1f4b7a",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1f1f24",
+          "size": 22
+        }
+      },
+      "text": "Order platform"
+    },
+    {
+      "shape": "actor",
+      "position": {
+        "left": -500,
+        "top": 275,
+        "right": -425,
+        "bottom": 125
+      },
+      "style": {
+        "fill": {
+          "visible": true,
+          "colour": "#ffffff",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#3b3b42",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1b1b1f",
+          "size": 12
+        }
+      },
+      "text": "Customer"
+    },
+    {
+      "shape": "roundRect",
+      "position": {
+        "left": -350,
+        "top": 250,
+        "right": -200,
+        "bottom": 150
+      },
+      "style": {
+        "fill": {
+          "visible": true,
+          "colour": "#dce9fb",
+          "gradient": true,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#1f4b7a",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1b1b1f",
+          "size": 12
+        }
+      },
+      "text": "Web app"
+    },
+    {
+      "shape": "hexagon",
+      "position": {
+        "left": -100,
+        "top": 275,
+        "right": 100,
+        "bottom": 125
+      },
+      "style": {
+        "fill": {
+          "visible": true,
+          "colour": "#d3e7f9",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#2b5f99",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1b1b1f",
+          "size": 12
+        }
+      },
+      "text": "API gateway"
+    },
+    {
+      "shape": "component",
+      "position": {
+        "left": 225,
+        "top": 250,
+        "right": 400,
+        "bottom": 150
+      },
+      "style": {
+        "fill": {
+          "visible": true,
+          "colour": "#e8ddf7",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#5b2ca0",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1b1b1f",
+          "size": 12
+        }
+      },
+      "text": "Auth service"
+    },
+    {
+      "shape": "rectangle",
+      "position": {
+        "left": -250,
+        "top": 25,
+        "right": -75,
+        "bottom": -75
+      },
+      "style": {
+        "fill": {
+          "visible": true,
+          "colour": "#d5eee1",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#1e7a46",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1b1b1f",
+          "size": 12
+        }
+      },
+      "text": "Order service"
+    },
+    {
+      "shape": "rectangle",
+      "position": {
+        "left": 75,
+        "top": 25,
+        "right": 250,
+        "bottom": -75
+      },
+      "style": {
+        "fill": {
+          "visible": true,
+          "colour": "#d5eee1",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#1e7a46",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1b1b1f",
+          "size": 12
+        }
+      },
+      "text": "Billing service"
+    },
+    {
+      "shape": "cloud",
+      "position": {
+        "left": 325,
+        "top": 50,
+        "right": 525,
+        "bottom": -100
+      },
+      "style": {
+        "fill": {
+          "visible": true,
+          "colour": "#fde8d6",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#c24e1b",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1b1b1f",
+          "size": 12
+        }
+      },
+      "text": "Payment provider"
+    },
+    {
+      "shape": "document",
+      "position": {
+        "left": -525,
+        "top": -200,
+        "right": -350,
+        "bottom": -300
+      },
+      "style": {
+        "fill": {
+          "visible": true,
+          "colour": "#f4f4f7",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#5c5c68",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1b1b1f",
+          "size": 12
+        }
+      },
+      "text": "Nightly backups"
+    },
+    {
+      "shape": "cylinder",
+      "position": {
+        "left": -250,
+        "top": -175,
+        "right": -75,
+        "bottom": -325
+      },
+      "style": {
+        "fill": {
+          "visible": true,
+          "colour": "#fcf1d2",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#b57e0b",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1b1b1f",
+          "size": 12
+        }
+      },
+      "text": "Orders DB"
+    },
+    {
+      "shape": "cylinder",
+      "position": {
+        "left": 75,
+        "top": -175,
+        "right": 250,
+        "bottom": -325
+      },
+      "style": {
+        "fill": {
+          "visible": true,
+          "colour": "#fcf1d2",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#b57e0b",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1b1b1f",
+          "size": 12
+        }
+      },
+      "text": "Billing DB"
+    },
+    {
+      "shape": "note",
+      "position": {
+        "left": 325,
+        "top": -175,
+        "right": 525,
+        "bottom": -325
+      },
+      "style": {
+        "fill": {
+          "visible": true,
+          "colour": "#fff4b8",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#b57e0b",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": false
+        },
+        "text": {
+          "colour": "#1b1b1f",
+          "size": 12
+        }
+      },
+      "text": "Phase 2: search"
+    },
+    {
+      "shape": "arrow",
+      "position": {
+        "left": -415,
+        "top": 200,
+        "right": -360,
+        "bottom": 200
+      },
+      "style": {
+        "fill": {
+          "visible": false,
+          "colour": "#dce9fb",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#3b3b42",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": true
+        },
+        "text": {
+          "colour": "#3b3b42",
+          "size": 10
+        }
+      }
+    },
+    {
+      "shape": "arrow",
+      "position": {
+        "left": -190,
+        "top": 200,
+        "right": -110,
+        "bottom": 200
+      },
+      "style": {
+        "fill": {
+          "visible": false,
+          "colour": "#dce9fb",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#3b3b42",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": true
+        },
+        "text": {
+          "colour": "#3b3b42",
+          "size": 10
+        }
+      }
+    },
+    {
+      "shape": "arrow",
+      "position": {
+        "left": 110,
+        "top": 200,
+        "right": 215,
+        "bottom": 200
+      },
+      "style": {
+        "fill": {
+          "visible": false,
+          "colour": "#dce9fb",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#3b3b42",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": true
+        },
+        "text": {
+          "colour": "#3b3b42",
+          "size": 10
+        }
+      }
+    },
+    {
+      "shape": "arrow",
+      "position": {
+        "left": -40,
+        "top": 125,
+        "right": -150,
+        "bottom": 35
+      },
+      "style": {
+        "fill": {
+          "visible": false,
+          "colour": "#dce9fb",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#3b3b42",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": true
+        },
+        "text": {
+          "colour": "#3b3b42",
+          "size": 10
+        }
+      }
+    },
+    {
+      "shape": "arrow",
+      "position": {
+        "left": 40,
+        "top": 125,
+        "right": 150,
+        "bottom": 35
+      },
+      "style": {
+        "fill": {
+          "visible": false,
+          "colour": "#dce9fb",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#3b3b42",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": true
+        },
+        "text": {
+          "colour": "#3b3b42",
+          "size": 10
+        }
+      }
+    },
+    {
+      "shape": "arrow",
+      "position": {
+        "left": -65,
+        "top": -25,
+        "right": 65,
+        "bottom": -25
+      },
+      "style": {
+        "fill": {
+          "visible": false,
+          "colour": "#dce9fb",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#3b3b42",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": true
+        },
+        "text": {
+          "colour": "#3b3b42",
+          "size": 10
+        }
+      },
+      "text": "order placed"
+    },
+    {
+      "shape": "arrow",
+      "position": {
+        "left": 260,
+        "top": -25,
+        "right": 335,
+        "bottom": -25
+      },
+      "style": {
+        "fill": {
+          "visible": false,
+          "colour": "#dce9fb",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#3b3b42",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": true
+        },
+        "text": {
+          "colour": "#3b3b42",
+          "size": 10
+        }
+      }
+    },
+    {
+      "shape": "arrow",
+      "position": {
+        "left": -162,
+        "top": -85,
+        "right": -162,
+        "bottom": -165
+      },
+      "style": {
+        "fill": {
+          "visible": false,
+          "colour": "#dce9fb",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#3b3b42",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": true
+        },
+        "text": {
+          "colour": "#3b3b42",
+          "size": 10
+        }
+      }
+    },
+    {
+      "shape": "arrow",
+      "position": {
+        "left": 162,
+        "top": -85,
+        "right": 162,
+        "bottom": -165
+      },
+      "style": {
+        "fill": {
+          "visible": false,
+          "colour": "#dce9fb",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#3b3b42",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": true
+        },
+        "text": {
+          "colour": "#3b3b42",
+          "size": 10
+        }
+      }
+    },
+    {
+      "shape": "arrow",
+      "position": {
+        "left": -260,
+        "top": -250,
+        "right": -340,
+        "bottom": -250
+      },
+      "style": {
+        "fill": {
+          "visible": false,
+          "colour": "#dce9fb",
+          "gradient": false,
+          "endColour": "#8fb8e8",
+          "direction": "down"
+        },
+        "line": {
+          "visible": true,
+          "colour": "#c24e1b",
+          "width": 2,
+          "startArrow": false,
+          "endArrow": true
+        },
+        "text": {
+          "colour": "#c24e1b",
+          "size": 10
+        }
+      },
+      "text": "copied"
+    }
+  ]
+}

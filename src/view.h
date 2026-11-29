@@ -93,7 +93,8 @@ public:
 	std::function<void()> onInvalidate;
 	std::function<void(bool)> onCapture;
 	std::function<void(platform::cursor)> onCursor;
-	std::function<std::optional<Color>(Color)> onPickColour;
+	// Asks for the paper's colour, starting from initial; apply hears the one picked, if one is.
+	std::function<void(Color initial, std::function<void(Color)> apply)> onPickColour;
 	std::function<void()> onContextMenuRequested;
 
 private:

@@ -1,60 +1,23 @@
-// The hand-drawn document tab strip.  It is an app-owned control model and
-// renderer; libdesktop owns the containing window and delivers the input.
+// The document tab strip: libdesktop's tab strip in fast-draw's chrome - the
+// active document's tab raised into the page, the accent along its top - with a
+// close button on each tab and one after the last for a new document. The window
+// owns the documents: the strip reports what the user chose or asks for, and the
+// window gives it the tabs again.
 
 #pragma once
 
 #include "ui.h"
 
+#include "libdesktop/ui/controls.h"
+
 #include <functional>
-#include <string>
-#include <vector>
 
-class TabBar
-{
-public:
-	TabBar() = default;
+// How the strip looks at a scale, which the window gives it again as the scale
+// changes: its fonts are made for one.
+ui::tab_styles DocumentTabStyles(double dpiScale);
 
-	// The model is laid out in its own local surface.
-	void SetExtent(Size extent, double dpiScale);
-
-	// Only repaints when something actually changed, so an idle-time refresh
-	// costs nothing and never flickers.
-	void SetTabs(std::vector<std::wstring> titles, int activeIndex);
-	int PreferredHeight() const;
-
-	// Draws the strip in its own coordinates.
-	void Render(render::draw_context& dc);
-	void OnMouseMove(Point point);
-	void OnMouseLeave();
-	void OnLeftDown(Point point);
-	void OnLeftUp(Point point);
-	void OnMiddleUp(Point point);
-
-	std::function<void(int)> onSelect;
-	std::function<void(int)> onClose;
-	std::function<void()> onNewTab;
-	std::function<void()> onInvalidate;
-	std::function<void(bool)> onCapture;
-
-private:
-	struct TabLayout
-	{
-		Rect bounds{};
-		Rect close{};
-	};
-
-	std::vector<TabLayout> LayoutTabs() const;
-	Rect NewTabButton() const;
-	void Invalidate();
-
-	Size extent_{};
-	double dpiScale_ = 1.0;
-	std::vector<std::wstring> titles_;
-	int active_ = -1;
-	int hotTab_ = -1;
-	int hotClose_ = -1;
-	bool hotNewTab_ = false;
-	int pressedClose_ = -1;
-	bool pressedNewTab_ = false;
-	bool tracking_ = false;
-};
+// A press chooses a tab; a tab's close button or a middle click on it asks to
+// close it, and the button after the last asks for a new document. The strip
+// leaves the keyboard with the document, whose Ctrl+Tab steps through the tabs.
+ui::tab_strip_ptr MakeDocumentTabs(double dpiScale, std::function<void(int)> onSelect, std::function<void(int)> onClose,
+                                   std::function<void()> onNewTab);

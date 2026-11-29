@@ -9,6 +9,7 @@
 #include <array>
 #include <functional>
 #include <optional>
+#include <string>
 
 class StylePanel
 {
@@ -27,8 +28,18 @@ public:
 	void OnLeftDown(Point point);
 	void OnLeftUp(Point point);
 
+	// The controls, for their tooltips and an agent: how many, the one under the pointer or -1, where each is in the
+	// panel's coordinates, what it does, and whether it is on, for one that toggles.
+	static int ItemCount();
+	int Hot() const { return hot_; }
+	Rect ItemBounds(int item) const;
+	static std::string Describe(int item);
+	std::optional<bool> Checked(int item) const;
+
 	std::function<void(const Style&)> onChange;
-	std::function<std::optional<Color>(Color)> onPickColour;
+	// Asks for a colour, starting from initial, beside anchor in the panel's coordinates; apply hears the one
+	// picked, if one is.
+	std::function<void(Color initial, Rect anchor, std::function<void(Color)> apply)> onPickColour;
 	std::function<void()> onInvalidate;
 	std::function<void(bool)> onCapture;
 
@@ -59,6 +70,8 @@ private:
 	void Layout();
 	int HitTest(Point point) const;
 	void Activate(Item item);
+	// Opens the colour picker for a swatch; set stores the colour picked in the style before it is published.
+	void PickColour(Item item, Color initial, void (*set)(Style&, Color));
 	void Publish();
 	void Invalidate();
 

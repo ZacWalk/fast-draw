@@ -1,5 +1,7 @@
 #include "file_io.h"
 
+#include "utf8.h"
+
 #include "libdesktop/platform.h"
 
 #include <limits>
@@ -9,7 +11,7 @@ namespace
 
 	core::file_path PlatformPath(const std::filesystem::path& path)
 	{
-		return core::file_path(core::utf16_to_utf8(path.wstring()));
+		return core::file_path(PathToUtf8(path));
 	}
 
 	[[noreturn]] void ThrowFileOperation(const char* operation, const platform::file_op_result& result)
@@ -49,15 +51,8 @@ std::string ReadFileText(const std::filesystem::path& path)
 
 void WriteFileBytes(const std::filesystem::path& path, const std::span<const std::uint8_t> bytes)
 {
-	const auto opened = platform::create_atomic_file_writer_result(PlatformPath(path));
-	if (!opened.success()) ThrowFileOperation("cannot open the file for writing", opened.result);
-
-	auto result = opened.writer->write(bytes);
-	if (!result.success()) ThrowFileOperation("cannot write the file", result);
-	result = opened.writer->flush();
-	if (!result.success()) ThrowFileOperation("cannot flush the file", result);
-	result = opened.writer->commit();
-	if (!result.success()) ThrowFileOperation("cannot commit the file", result);
+	const auto saved = platform::write_file_atomically(PlatformPath(path), bytes);
+	if (!saved) ThrowFileOperation("cannot save the file", saved);
 }
 
 void WriteFileText(const std::filesystem::path& path, const std::string_view text)

@@ -2,12 +2,22 @@
 
 #include "view.h"
 
+#include "libdesktop/platform.h"
+
 #include <windows.h>
 #include <algorithm>
 #include <commdlg.h>
 
 bool PrintDocument(View& view)
 {
+	// The printer dialog would open on the user's desktop, beyond an agent's session, with nobody to answer it: it is
+	// skipped as libdesktop skips its own pickers.
+	if (platform::is_agent_session())
+	{
+		core::log("fast-draw", "Not shown, as nobody is there to answer it: the print dialog");
+		return false;
+	}
+
 	PRINTDLGW dialog{};
 	dialog.lStructSize = sizeof(dialog);
 	dialog.Flags = PD_RETURNDC | PD_NOSELECTION | PD_NOPAGENUMS;

@@ -5,8 +5,8 @@ project(fast-draw
     DESCRIPTION "fast-draw - a small vector drawing program"
     LANGUAGES C CXX)
 
-if(NOT WIN32)
-    message(FATAL_ERROR "fast-draw is a Win32 SDK application and only builds on Windows.")
+if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "fast-draw builds on Windows and Linux.")
 endif()
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -26,6 +26,12 @@ foreach(lang C CXX)
     string(REPLACE "/Ob1" "/Ob2" CMAKE_${lang}_FLAGS_RELWITHDEBINFO "${CMAKE_${lang}_FLAGS_RELWITHDEBINFO}")
 endforeach()
 
+# GCC's Release is CMake's -O3. Its Debug build checks what MSVC's Debug library checks - an index
+# past the end - with libstdc++'s assertions, in the libraries below too.
+if(NOT MSVC)
+    add_compile_definitions($<$<CONFIG:Debug>:_GLIBCXX_ASSERTIONS>)
+endif()
+
 enable_testing()
 
 # ---------------------------------------------------------------------------
@@ -39,26 +45,15 @@ set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
 set(BUILD_SHARED_LIBS OFF)
 set(BUILD_TESTING OFF)
 
-set(FAST_DRAW_LIBDESKTOP_REVISION d172a12c6e3df0831a641133b96d073559a99db5)
-set(FAST_DRAW_LIBFILES_REVISION 75e5e1dd703f095e08da8a1293aa59c9e3c4f92b)
+# libdesktop's and libfiles' pins are in cmake/dd-dependencies.json. A sibling ../libdesktop or ../libfiles checkout
+# is built in its place when there is one, so a local edit there reaches this build at once; CI and a fresh clone
+# build the pins. Both are declared for this recipe, which keeps their targets out of the default build.
+option(DD_SIBLINGS "Build a dependency from the sibling checkout its declaration names, where one exists" ON)
+include("${CMAKE_CURRENT_SOURCE_DIR}/.dd/dependencies.cmake")
 
-if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_LIBDESKTOP
-   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../libdesktop/CMakeLists.txt")
-    set(FETCHCONTENT_SOURCE_DIR_LIBDESKTOP "${CMAKE_CURRENT_SOURCE_DIR}/../libdesktop"
-        CACHE PATH "A libdesktop checkout to build instead of the pinned commit")
-endif()
-
-FetchContent_Declare(libdesktop
-    GIT_REPOSITORY https://github.com/ZacWalk/libdesktop.git
-    GIT_TAG        ${FAST_DRAW_LIBDESKTOP_REVISION}
-    EXCLUDE_FROM_ALL)
+dd_dependency_arguments("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dd-dependencies.json" libdesktop libdesktop_acquisition)
+FetchContent_Declare(libdesktop ${libdesktop_acquisition} EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(libdesktop)
-
-if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_LIBFILES
-   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../libfiles/CMakeLists.txt")
-    set(FETCHCONTENT_SOURCE_DIR_LIBFILES "${CMAKE_CURRENT_SOURCE_DIR}/../libfiles"
-        CACHE PATH "A libfiles checkout to build instead of the pinned commit")
-endif()
 
 # fast-draw only encodes PNG. Keep the shared library's other codec recipes out
 # of this build, including document codecs that fast-draw never opens.
@@ -71,10 +66,8 @@ set(LIBFILES_RAW OFF)
 set(LIBFILES_GIF OFF)
 set(LIBFILES_TIFF OFF)
 
-FetchContent_Declare(libfiles
-    GIT_REPOSITORY https://github.com/ZacWalk/libfiles.git
-    GIT_TAG        ${FAST_DRAW_LIBFILES_REVISION}
-    EXCLUDE_FROM_ALL)
+dd_dependency_arguments("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dd-dependencies.json" libfiles libfiles_acquisition)
+FetchContent_Declare(libfiles ${libfiles_acquisition} EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(libfiles)
 
 # ---------------------------------------------------------------------------
@@ -82,6 +75,8 @@ FetchContent_MakeAvailable(libfiles)
 # link against the same code the application uses.
 # ---------------------------------------------------------------------------
 add_library(fast-draw-lib STATIC
+    src/colour_picker.cpp
+    src/colour_picker.h
     src/document.cpp
     src/document.h
     src/draw_obj.cpp
@@ -89,13 +84,12 @@ add_library(fast-draw-lib STATIC
     src/file_io.cpp
     src/file_io.h
     src/geometry.h
-    src/json.cpp
-    src/json.h
+    src/json_io.cpp
+    src/json_io.h
     src/main_window.cpp
     src/main_window.h
     src/path.cpp
     src/path.h
-    src/print_backend.cpp
     src/print_backend.h
     src/png_export.cpp
     src/png_export.h
@@ -120,13 +114,21 @@ add_library(fast-draw-lib STATIC
 
 target_include_directories(fast-draw-lib PUBLIC src)
 
-target_compile_definitions(fast-draw-lib PUBLIC
-    UNICODE
-    _UNICODE
-    WIN32_LEAN_AND_MEAN
-    NOMINMAX
-    STRICT
-)
+if(WIN32)
+    # Printing is Windows' printer dialog and printer DC. Elsewhere platform::can_print() is false, the
+    # Print command is hidden and the backend prints nothing.
+    target_sources(fast-draw-lib PRIVATE src/print_backend.cpp)
+
+    target_compile_definitions(fast-draw-lib PUBLIC
+        UNICODE
+        _UNICODE
+        WIN32_LEAN_AND_MEAN
+        NOMINMAX
+        STRICT
+    )
+else()
+    target_sources(fast-draw-lib PRIVATE src/print_backend_unavailable.cpp)
+endif()
 
 if(MSVC)
     target_compile_options(fast-draw-lib PUBLIC
@@ -137,6 +139,8 @@ if(MSVC)
         /Zc:__cplusplus
         /Zc:preprocessor
     )
+else()
+    target_compile_options(fast-draw-lib PUBLIC -Wall -Wextra)
 endif()
 
 target_link_libraries(fast-draw-lib PUBLIC
@@ -153,6 +157,14 @@ libdesktop_add_app(fast-draw
 )
 
 target_link_libraries(fast-draw PRIVATE fast-draw-lib)
+
+# The executable links libpng and zlib statically, and libraries the system loads into it name the
+# same functions: GNU ld would export fast-draw's copies for them to bind to, and libdecor's GTK
+# plugin, which brings GTK's own libpng, is refused while png_free is defined twice - leaving a
+# Wayland window with no decorations. Nothing looks a symbol up in the executable.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_options(fast-draw PRIVATE LINKER:--exclude-libs,ALL)
+endif()
 
 set_target_properties(fast-draw PROPERTIES OUTPUT_NAME "fast-draw")
 

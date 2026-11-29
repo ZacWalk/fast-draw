@@ -3,7 +3,7 @@
 #include "document.h"
 #include "draw_obj.h"
 #include "file_io.h"
-#include "json.h"
+#include "json_io.h"
 #include "style.h"
 
 #include <filesystem>
@@ -18,7 +18,7 @@ namespace
 
 	DrawObj RoundTrip(const DrawObj& object)
 	{
-		return DrawObj::FromJson(Json::Parse(object.ToJson().Dump()));
+		return DrawObj::FromJson(ParseJson(WriteJson([&object](JsonWriter& out) { object.ToJson(out); })));
 	}
 
 } // namespace
@@ -94,9 +94,9 @@ TEST(StylesFromOlderDocumentsIgnoreRemovedProperties)
 {
 	// Dashes, round joins, diagonal gradients, bold and italic are gone.
 	const Style style = StyleFromJson(
-		Json::Parse(R"({"fill":{"visible":true,"colour":"#102030","gradient":true,"direction":"upRight"},)"
-	                R"("line":{"colour":"#405060","width":5,"dash":"dashDot","roundJoins":false,"endArrow":true},)"
-	                R"("text":{"colour":"#708090","size":14,"bold":true,"italic":true}})"));
+		ParseJson(R"({"fill":{"visible":true,"colour":"#102030","gradient":true,"direction":"upRight"},)"
+	              R"("line":{"colour":"#405060","width":5,"dash":"dashDot","roundJoins":false,"endArrow":true},)"
+	              R"("text":{"colour":"#708090","size":14,"bold":true,"italic":true}})"));
 
 	CHECK_EQ(style.fill, RGB(0x10, 0x20, 0x30));
 	CHECK(style.gradient);
@@ -108,7 +108,7 @@ TEST(StylesFromOlderDocumentsIgnoreRemovedProperties)
 	CHECK_EQ(style.fontSize, 14);
 
 	// What is written now has none of them.
-	const std::string written = StyleToJson(style).Dump();
+	const std::string written = WriteJson([&style](JsonWriter& out) { StyleToJson(style, out); });
 	for (const char* removed : {"dash", "roundJoins", "bold", "italic"})
 		CHECK(written.find(removed) == std::string::npos);
 }
@@ -136,7 +136,7 @@ TEST(AnOlderDocumentWithRemovedPropertiesStillOpens)
 
 TEST(UnknownShapeFallsBackToARectangle)
 {
-	const DrawObj restored = DrawObj::FromJson(Json::Parse(R"({"shape":"banana","position":{}})"));
+	const DrawObj restored = DrawObj::FromJson(ParseJson(R"({"shape":"banana","position":{}})"));
 	CHECK(restored.kind == ShapeKind::Rectangle);
 }
 
@@ -144,7 +144,7 @@ TEST(WildCoordinatesInAFileAreClamped)
 {
 	// Bounds() inflates the rectangle, so unclamped extremes would overflow.
 	const DrawObj restored = DrawObj::FromJson(
-		Json::Parse(R"({"shape":"rectangle","position":{"left":-1e30,"top":1e30,"right":1e30,"bottom":-1e30}})"));
+		ParseJson(R"({"shape":"rectangle","position":{"left":-1e30,"top":1e30,"right":1e30,"bottom":-1e30}})"));
 
 	CHECK(restored.position.left >= -1000000L);
 	CHECK(restored.position.right <= 1000000L);
@@ -162,10 +162,10 @@ TEST(ObjectListRoundTrip)
 	objects.emplace_back(ShapeKind::Ellipse, Rect(0, 10, 10, 0), Style{});
 	objects.emplace_back(ShapeKind::Arrow, Rect(0, 0, 40, -40), Style{});
 
-	const Json json = ObjectsToJson(objects);
-	CHECK_EQ(json.AsArray().size(), std::size_t(2));
+	const auto json = ParseJson(WriteJson([&objects](JsonWriter& out) { ObjectsToJson(objects, out); }));
+	CHECK_EQ(json.Size(), rapidjson::SizeType(2));
 
-	const auto restored = ObjectsFromJson(Json::Parse(json.Dump()));
+	const auto restored = ObjectsFromJson(json);
 	CHECK_EQ(restored.size(), std::size_t(2));
 	if (restored.size() == 2)
 	{
@@ -178,7 +178,7 @@ TEST(ObjectListRoundTrip)
 
 TEST(ObjectListRejectsNonArrays)
 {
-	CHECK_THROWS(ObjectsFromJson(Json::Parse("{}")), JsonError);
+	CHECK_THROWS(ObjectsFromJson(ParseJson("{}")), JsonError);
 }
 
 TEST(HitTestingUsesTheRealOutline)

@@ -1,6 +1,7 @@
 #include "document.h"
 
 #include "file_io.h"
+#include "utf8.h"
 
 #include <algorithm>
 
@@ -8,7 +9,7 @@ namespace
 {
 
 	constexpr char kFormatName[] = "fast-draw";
-	constexpr long kFormatVersion = 2;
+	constexpr int kFormatVersion = 2;
 
 	// Roughly how many edits can be walked back.
 	constexpr std::size_t kMaxHistory = 128;
@@ -26,20 +27,20 @@ namespace
 
 } // namespace
 
-Json ObjectsToJson(const Document::ObjectList& objects)
+void ObjectsToJson(const Document::ObjectList& objects, JsonWriter& out)
 {
-	Json list = Json::MakeArray();
-	for (const DrawObj& object : objects) list.Push(object.ToJson());
-	return list;
+	out.StartArray();
+	for (const DrawObj& object : objects) object.ToJson(out);
+	out.EndArray();
 }
 
-Document::ObjectList ObjectsFromJson(const Json& json)
+Document::ObjectList ObjectsFromJson(const JsonValue& json)
 {
 	if (!json.IsArray()) throw JsonError("expected an array of objects");
 
 	Document::ObjectList objects;
-	objects.reserve(json.AsArray().size());
-	for (const auto& item : json.AsArray()) objects.push_back(DrawObj::FromJson(item));
+	objects.reserve(json.Size());
+	for (const auto& item : json.GetArray()) objects.push_back(DrawObj::FromJson(item));
 	return objects;
 }
 
@@ -49,7 +50,7 @@ Document::Document() : untitledIndex_(NextUntitledIndex())
 
 std::wstring Document::Title() const
 {
-	if (!path_.empty()) return path_.filename().wstring();
+	if (!path_.empty()) return PathToUtf16(path_.filename());
 	return L"Untitled " + std::to_wstring(untitledIndex_);
 }
 
@@ -212,19 +213,20 @@ bool Document::Load(const std::filesystem::path& path, const ErrorHandler& repor
 {
 	try
 	{
-		const Json json = Json::Parse(ReadFileText(path));
+		const core::json::json_doc json = ParseJson(ReadFileText(path));
 
-		if (json["format"].AsString() != kFormatName) throw JsonError("this is not a fast-draw document");
-		if (json["version"].AsInt() > kFormatVersion) throw JsonError("the document was written by a newer version");
+		if (core::json::safe_string(json, "format") != kFormatName) throw JsonError("this is not a fast-draw document");
+		if (JsonInt(json, "version", 0) > kFormatVersion)
+			throw JsonError("the document was written by a newer version");
 
-		paperColour_ = ColourFromHex(json["paperColour"].AsString(), paperColour_);
+		paperColour_ = ColourFromHex(core::json::safe_string(json, "paperColour"), paperColour_);
 
-		const Json& page = json["page"];
-		const Size size(page["width"].AsInt(pageSize_.cx), page["height"].AsInt(pageSize_.cy));
+		const JsonValue& page = core::json::safe_object(json, "page");
+		const Size size(JsonInt(page, "width", pageSize_.cx), JsonInt(page, "height", pageSize_.cy));
 		if (size.cx > 0 && size.cy > 0)
 			pageSize_ = Size((std::min)(size.cx, kMaxPageSide), (std::min)(size.cy, kMaxPageSide));
 
-		objects_ = ObjectsFromJson(json["objects"]);
+		objects_ = ObjectsFromJson(JsonMember(json, "objects"));
 		for (DrawObj& object : objects_) object.id = static_cast<ObjectId>(++nextId_);
 
 		undo_.clear();
@@ -245,19 +247,28 @@ bool Document::Save(const std::filesystem::path& path, const ErrorHandler& repor
 {
 	try
 	{
-		Json page = Json::MakeObject();
-		page.Set("width", Json(pageSize_.cx));
-		page.Set("height", Json(pageSize_.cy));
-
-		Json json = Json::MakeObject();
-		json.Set("format", Json(std::string(kFormatName)));
-		json.Set("version", Json(kFormatVersion));
-		json.Set("units", Json(std::string("0.01in, origin at page centre, y up")));
-		json.Set("page", std::move(page));
-		json.Set("paperColour", Json(ColourToHex(paperColour_)));
-		json.Set("objects", ObjectsToJson(objects_));
-
-		WriteFileText(path, json.Dump());
+		WriteFileText(path, WriteJson([this](JsonWriter& out)
+		{
+			out.StartObject();
+			out.Key("format");
+			out.String(kFormatName);
+			out.Key("version");
+			out.Int(kFormatVersion);
+			out.Key("units");
+			out.String("0.01in, origin at page centre, y up");
+			out.Key("page");
+			out.StartObject();
+			out.Key("width");
+			out.Int(pageSize_.cx);
+			out.Key("height");
+			out.Int(pageSize_.cy);
+			out.EndObject();
+			out.Key("paperColour");
+			out.String(ColourToHex(paperColour_));
+			out.Key("objects");
+			ObjectsToJson(objects_, out);
+			out.EndObject();
+		}));
 
 		path_ = path;
 		modified_ = false;

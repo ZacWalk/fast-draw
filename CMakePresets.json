@@ -10,7 +10,13 @@
             "name": "base",
             "hidden": true,
             "generator": "Ninja",
-            "binaryDir": "${sourceDir}/build/${presetName}",
+            "binaryDir": "${sourceDir}/build/${presetName}"
+        },
+        {
+            "name": "windows",
+            "hidden": true,
+            "inherits": "base",
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
             "architecture": {
                 "value": "x64",
                 "strategy": "external"
@@ -20,9 +26,19 @@
             }
         },
         {
+            "name": "linux",
+            "hidden": true,
+            "inherits": "base",
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "gcc",
+                "CMAKE_CXX_COMPILER": "g++"
+            }
+        },
+        {
             "name": "x64-debug",
             "displayName": "x64 Debug",
-            "inherits": "base",
+            "inherits": "windows",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug"
             }
@@ -30,9 +46,25 @@
         {
             "name": "x64-release",
             "displayName": "x64 Release",
-            "inherits": "base",
+            "inherits": "windows",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+            }
+        },
+        {
+            "name": "linux-debug",
+            "displayName": "x64 Linux Debug",
+            "inherits": "linux",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "linux-release",
+            "displayName": "x64 Linux Release",
+            "inherits": "linux",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
             }
         }
     ],
@@ -44,6 +76,14 @@
         {
             "name": "x64-release",
             "configurePreset": "x64-release"
+        },
+        {
+            "name": "linux-debug",
+            "configurePreset": "linux-debug"
+        },
+        {
+            "name": "linux-release",
+            "configurePreset": "linux-release"
         }
     ],
     "testPresets": [
@@ -55,6 +95,16 @@
         {
             "name": "x64-release",
             "configurePreset": "x64-release",
+            "output": { "outputOnFailure": true, "verbosity": "verbose" }
+        },
+        {
+            "name": "linux-debug",
+            "configurePreset": "linux-debug",
+            "output": { "outputOnFailure": true, "verbosity": "verbose" }
+        },
+        {
+            "name": "linux-release",
+            "configurePreset": "linux-release",
             "output": { "outputOnFailure": true, "verbosity": "verbose" }
         }
     ]

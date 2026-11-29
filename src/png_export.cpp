@@ -7,35 +7,31 @@
 #include <new>
 #include <string>
 
+namespace
+{
+	// libfiles says why an encode failed in its result, and throws only when memory runs out.
+	libfiles::result<libfiles::encoded> EncodePng(const libfiles::image_view& image)
+	{
+		try
+		{
+			return libfiles::encode_png(image, {});
+		}
+		catch (const std::bad_alloc&)
+		{
+			return {libfiles::error::resource_limit, "out of memory"};
+		}
+	}
+}
+
 void WritePng(const core::const_surface_ptr& surface, const std::filesystem::path& path)
 {
 	if (!surface || surface->empty()) throw FileError("there is nothing to save");
-	if (surface->format() != core::texture_format::ARGB) throw FileError("the image is not a BGRA surface");
+	// A page the software renderer drew is top-down bgra8, which libfiles writes as an RGBA PNG.
+	if (surface->format() != core::pixel_format::bgra8) throw FileError("the image is not a BGRA surface");
 
-	// A surface the software renderer drew is top-down BGRA8, which is the
-	// shared libfiles encoder contract on Windows.
-	libfiles::image_view image;
-	image.pixels = surface->pixels();
-	image.stride = surface->stride();
-	image.width = surface->width();
-	image.height = surface->height();
-	image.format = libfiles::pixel_format::bgra8;
-
-	libfiles::encoded encoded;
-	try
-	{
-		encoded = libfiles::encode_png(image, 1, {});
-	}
-	catch (const libfiles::encode_error& error)
-	{
-		throw FileError(std::string("PNG encode failed: ") + error.what());
-	}
-	catch (const std::bad_alloc&)
-	{
-		throw FileError("PNG encode failed: out of memory");
-	}
-
-	if (encoded.data.empty()) throw FileError("PNG encoder returned no data");
-	for (const auto& note : encoded.notes) core::trace("fast-draw PNG encoder: " + note);
-	WriteFileBytes(path, encoded.data);
+	const auto encoded = EncodePng(core::view_as<libfiles::image_view>(surface->view()));
+	if (!encoded) throw FileError("PNG encode failed: " + std::string(encoded.message()));
+	if (encoded->data.empty()) throw FileError("PNG encoder returned no data");
+	for (const auto& note : encoded->notes) core::trace("fast-draw PNG encoder: " + note);
+	WriteFileBytes(path, encoded->data);
 }

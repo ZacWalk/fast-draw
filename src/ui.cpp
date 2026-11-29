@@ -13,9 +13,9 @@ namespace ui
 	namespace
 	{
 
-		std::map<std::tuple<int, bool>, render::font_face>& FontCache()
+		std::map<std::tuple<int, bool, int>, render::font_face>& FontCache()
 		{
-			static std::map<std::tuple<int, bool>, render::font_face> cache;
+			static std::map<std::tuple<int, bool, int>, render::font_face> cache;
 			return cache;
 		}
 
@@ -67,15 +67,15 @@ namespace ui
 		return value * static_cast<float>(dpiScale);
 	}
 
-	render::font_face Font(const double dpiScale, const bool bold)
+	render::font_face Font(const double dpiScale, const bool bold, const int points)
 	{
 		const int dpi = (std::max)(1, static_cast<int>(std::lround(dpiScale * 96.0)));
-		const auto key = std::make_tuple(dpi, bold);
+		const auto key = std::make_tuple(dpi, bold, points);
 		if (const auto found = FontCache().find(key); found != FontCache().end()) return found->second;
 
 		render::font_desc definition;
 		definition.family = "Segoe UI";
-		definition.size = (std::max)(1, static_cast<int>(std::lround(9.0 * dpiScale)));
+		definition.size = (std::max)(1, static_cast<int>(std::lround(points * dpiScale)));
 		definition.weight = bold ? 600 : 400;
 		const auto handle = render::make_font(definition);
 		FontCache().emplace(key, handle);
@@ -108,7 +108,7 @@ namespace ui
 				const auto width = static_cast<float>(style.border_width);
 				for (std::size_t i = 1; i < points.size(); ++i)
 					dc.draw_polygon(Capsule(points[i - 1], points[i], width),
-					                {.fill = style.border, .smooth = style.smooth});
+					                {.fill = style.border, .border = {}, .smooth = style.smooth});
 			}
 		}
 	}
@@ -116,13 +116,13 @@ namespace ui
 	void FillRoundRect(render::draw_context& dc, const RectF& bounds, const float radius, const Color colour,
 	                   const std::uint8_t alpha)
 	{
-		DrawRoundRect(dc, bounds, radius, {.fill = ToCoreColor(colour, alpha)});
+		DrawRoundRect(dc, bounds, radius, {.fill = ToCoreColor(colour, alpha), .border = {}});
 	}
 
 	void FrameRoundRect(render::draw_context& dc, const RectF& bounds, const float radius, const Color colour,
 	                    const float width)
 	{
-		DrawRoundRect(dc, bounds, radius, {.border = ToCoreColor(colour), .border_width = width});
+		DrawRoundRect(dc, bounds, radius, {.fill = {}, .border = ToCoreColor(colour), .border_width = width});
 	}
 
 	void Line(render::draw_context& dc, const Vec2 from, const Vec2 to, const Color colour, const float width)

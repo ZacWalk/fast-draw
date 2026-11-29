@@ -11,4 +11,5 @@
 /dd.ps1 linguist-vendored
 /.dd/** linguist-vendored
 /tools/generate_icon.py text eol=lf
+/tests/run-until-term.sh text eol=lf
 /tools/iconlib.py -text linguist-vendored

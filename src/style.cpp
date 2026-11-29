@@ -16,9 +16,8 @@ namespace
 	}
 
 	template <typename Enum, std::size_t N>
-	Enum EnumValue(const Json& json, const std::string_view (&names)[N], Enum fallback)
+	Enum EnumValue(const std::string_view text, const std::string_view (&names)[N], Enum fallback)
 	{
-		const std::string text = json.AsString();
 		for (std::size_t i = 0; i < N; ++i)
 		{
 			if (names[i] == text) return static_cast<Enum>(i);
@@ -56,54 +55,71 @@ Color ColourFromHex(const std::string_view text, const Color fallback)
 	return Rgb(components[0], components[1], components[2]);
 }
 
-Json StyleToJson(const Style& style)
+void StyleToJson(const Style& style, JsonWriter& out)
 {
-	Json fill = Json::MakeObject();
-	fill.Set("visible", Json(style.hasFill));
-	fill.Set("colour", Json(ColourToHex(style.fill)));
-	fill.Set("gradient", Json(style.gradient));
-	fill.Set("endColour", Json(ColourToHex(style.fillEnd)));
-	fill.Set("direction", Json(EnumName(style.gradientDirection, kGradientNames)));
+	out.StartObject();
 
-	Json line = Json::MakeObject();
-	line.Set("visible", Json(style.hasLine));
-	line.Set("colour", Json(ColourToHex(style.line)));
-	line.Set("width", Json(style.lineWidth));
-	line.Set("startArrow", Json(style.startArrow));
-	line.Set("endArrow", Json(style.endArrow));
+	out.Key("fill");
+	out.StartObject();
+	out.Key("visible");
+	out.Bool(style.hasFill);
+	out.Key("colour");
+	out.String(ColourToHex(style.fill));
+	out.Key("gradient");
+	out.Bool(style.gradient);
+	out.Key("endColour");
+	out.String(ColourToHex(style.fillEnd));
+	out.Key("direction");
+	WriteJsonString(out, EnumName(style.gradientDirection, kGradientNames));
+	out.EndObject();
 
-	Json text = Json::MakeObject();
-	text.Set("colour", Json(ColourToHex(style.textColour)));
-	text.Set("size", Json(style.fontSize));
+	out.Key("line");
+	out.StartObject();
+	out.Key("visible");
+	out.Bool(style.hasLine);
+	out.Key("colour");
+	out.String(ColourToHex(style.line));
+	out.Key("width");
+	out.Int(style.lineWidth);
+	out.Key("startArrow");
+	out.Bool(style.startArrow);
+	out.Key("endArrow");
+	out.Bool(style.endArrow);
+	out.EndObject();
 
-	Json json = Json::MakeObject();
-	json.Set("fill", std::move(fill));
-	json.Set("line", std::move(line));
-	json.Set("text", std::move(text));
-	return json;
+	out.Key("text");
+	out.StartObject();
+	out.Key("colour");
+	out.String(ColourToHex(style.textColour));
+	out.Key("size");
+	out.Int(style.fontSize);
+	out.EndObject();
+
+	out.EndObject();
 }
 
-Style StyleFromJson(const Json& json, const Style& fallback)
+Style StyleFromJson(const JsonValue& json, const Style& fallback)
 {
 	Style style = fallback;
 
-	const Json& fill = json["fill"];
-	style.hasFill = fill["visible"].AsBool(style.hasFill);
-	style.fill = ColourFromHex(fill["colour"].AsString(), style.fill);
-	style.gradient = fill["gradient"].AsBool(style.gradient);
-	style.fillEnd = ColourFromHex(fill["endColour"].AsString(), style.fillEnd);
-	style.gradientDirection = EnumValue(fill["direction"], kGradientNames, style.gradientDirection);
+	const JsonValue& fill = core::json::safe_object(json, "fill");
+	style.hasFill = JsonBool(fill, "visible", style.hasFill);
+	style.fill = ColourFromHex(core::json::safe_string(fill, "colour"), style.fill);
+	style.gradient = JsonBool(fill, "gradient", style.gradient);
+	style.fillEnd = ColourFromHex(core::json::safe_string(fill, "endColour"), style.fillEnd);
+	style.gradientDirection = EnumValue(core::json::safe_string(fill, "direction"), kGradientNames,
+	                                    style.gradientDirection);
 
-	const Json& line = json["line"];
-	style.hasLine = line["visible"].AsBool(style.hasLine);
-	style.line = ColourFromHex(line["colour"].AsString(), style.line);
-	style.lineWidth = (std::clamp)(static_cast<int>(line["width"].AsInt(style.lineWidth)), 0, 48);
-	style.startArrow = line["startArrow"].AsBool(style.startArrow);
-	style.endArrow = line["endArrow"].AsBool(style.endArrow);
+	const JsonValue& line = core::json::safe_object(json, "line");
+	style.hasLine = JsonBool(line, "visible", style.hasLine);
+	style.line = ColourFromHex(core::json::safe_string(line, "colour"), style.line);
+	style.lineWidth = (std::clamp)(JsonInt(line, "width", style.lineWidth), 0, 48);
+	style.startArrow = JsonBool(line, "startArrow", style.startArrow);
+	style.endArrow = JsonBool(line, "endArrow", style.endArrow);
 
-	const Json& text = json["text"];
-	style.textColour = ColourFromHex(text["colour"].AsString(), style.textColour);
-	style.fontSize = (std::clamp)(static_cast<int>(text["size"].AsInt(style.fontSize)), 4, 200);
+	const JsonValue& text = core::json::safe_object(json, "text");
+	style.textColour = ColourFromHex(core::json::safe_string(text, "colour"), style.textColour);
+	style.fontSize = (std::clamp)(JsonInt(text, "size", style.fontSize), 4, 200);
 
 	return style;
 }

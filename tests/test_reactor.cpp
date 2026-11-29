@@ -30,8 +30,8 @@ TEST(MainWindowDrawsItsPartsDirectlyAndRoutesThePointer)
 		const auto pointer = content->controller_from_location(host, loc, {}, context);
 		CHECK(pointer != nullptr);
 		if (!pointer) return;
-		pointer->on_mouse_left_button_down(loc, {});
-		pointer->on_mouse_left_button_up(loc, {});
+		pointer->on_pointer_down({.loc = loc, .keys = {}});
+		pointer->on_pointer_up({.loc = loc, .keys = {}});
 	};
 
 	// The palette's rectangle, then a click on the page.
@@ -62,20 +62,40 @@ TEST(TheStylePanelFitsTheSidebarAtAHighDisplayScale)
 	auto main = std::make_shared<MainWindow>();
 	CHECK(main->NewDocument() != nullptr);
 
-	// The first layout at 125% has to size the panel for 125%.
+	// The first layout at 125% has to size the panel for 125%; a short window shrinks the palette, not the panel.
 	const auto content = main->make_content();
 	ui::test::fake_measure_context measure;
 	measure.scale_metrics(1.25);
-	content->layout(measure, {0, 0, 1000, 1000});
-
-	ui::test::fake_draw_context draw({0, 0, 1000, 1000});
-	content->render(draw, {});
-	bool found = false;
-	for (const auto& text : draw.texts)
+	for (const int height : {1000, 526})
 	{
-		if (text.text != "11") continue; // the text size, on the panel's last row
-		found = true;
-		CHECK(text.clip.bottom <= 1000);
+		content->layout(measure, {0, 0, 1000, height});
+
+		ui::test::fake_draw_context draw({0, 0, 1000, height});
+		content->render(draw, {});
+		bool found = false;
+		for (const auto& text : draw.texts)
+		{
+			if (text.text != "Size 11") continue; // the text size, on the panel's last row
+			found = true;
+			CHECK(text.clip.bottom <= height);
+		}
+		CHECK(found);
 	}
-	CHECK(found);
+}
+
+TEST(TheContextMenuOffersCutCopyAndPasteFirst)
+{
+	auto main = std::make_shared<MainWindow>();
+	CHECK(main->NewDocument() != nullptr);
+	const auto content = main->make_content();
+	ui::test::fake_measure_context measure;
+	content->layout(measure, {0, 20, 800, 600});
+
+	const auto rows = main->menu({500, 320});
+	CHECK(rows.size() > 4);
+	if (rows.size() <= 4) return;
+	CHECK(rows[0] && rows[0]->text == "Cu&t");
+	CHECK(rows[1] && rows[1]->text == "&Copy");
+	CHECK(rows[2] && rows[2]->text == "&Paste");
+	CHECK(rows[3] == nullptr);
 }

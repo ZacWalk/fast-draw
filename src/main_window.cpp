@@ -3,21 +3,21 @@
 #include "document.h"
 #include "print_backend.h"
 #include "resource.h"
+#include "utf8.h"
 
 #include "libdesktop/core/strings.h"
 #include "libdesktop/platform/dialogs.h"
-#include "libdesktop/platform/services.h"
-#include "libdesktop/platform/win32.h"
+#include "libdesktop/platform/shell.h"
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <string>
 
 namespace
 {
 
 	constexpr int kSidebarWidth = 236;
-	constexpr int kPaletteFloor = 230;
 
 	bool Contains(const Rect& rect, const Point point)
 	{
@@ -26,42 +26,14 @@ namespace
 
 	std::wstring ErrorMessage(std::wstring_view action, const std::filesystem::path& path, std::string_view detail)
 	{
-		std::wstring result = L"Could not " + std::wstring(action) + L" " + path.filename().wstring() + L".\n\n";
+		std::wstring result = L"Could not " + std::wstring(action) + L" " + PathToUtf16(path.filename()) + L".\n\n";
 		result += core::utf8_to_utf16(detail);
 		return result;
 	}
 
 	std::filesystem::path NativePath(const core::file_path& path)
 	{
-		return std::filesystem::path(core::utf8_to_utf16(path.str()));
-	}
-
-	std::vector<Color> PaletteColours()
-	{
-		return {
-			// clang-format off
-			RGB(0x00, 0x00, 0x00), RGB(0x1F, 0x1F, 0x24), RGB(0x3B, 0x3B, 0x42),
-			RGB(0x5C, 0x5C, 0x68), RGB(0x80, 0x80, 0x8C), RGB(0xA6, 0xA7, 0xB2),
-			RGB(0xC8, 0xC9, 0xD1), RGB(0xE3, 0xE4, 0xE9), RGB(0xF4, 0xF4, 0xF7),
-			RGB(0xFF, 0xFF, 0xFF), RGB(0xB3, 0x1E, 0x24), RGB(0xC2, 0x4E, 0x1B),
-			RGB(0xB5, 0x7E, 0x0B), RGB(0x6E, 0x8B, 0x12), RGB(0x1E, 0x7A, 0x46),
-			RGB(0x11, 0x7A, 0x77), RGB(0x11, 0x5E, 0xA6), RGB(0x2B, 0x40, 0xA8),
-			RGB(0x5B, 0x2C, 0xA0), RGB(0x9B, 0x1E, 0x6E), RGB(0xD9, 0x3B, 0x3B),
-			RGB(0xE8, 0x70, 0x2A), RGB(0xE0, 0xA3, 0x0C), RGB(0x8F, 0xB0, 0x1E),
-			RGB(0x2E, 0x9E, 0x5B), RGB(0x18, 0x9E, 0x99), RGB(0x1B, 0x7A, 0xD1),
-			RGB(0x3A, 0x55, 0xD6), RGB(0x76, 0x3D, 0xCC), RGB(0xC4, 0x2E, 0x8E),
-			RGB(0xEE, 0x6C, 0x6C), RGB(0xF3, 0x96, 0x5C), RGB(0xEE, 0xC0, 0x4C),
-			RGB(0xB2, 0xCC, 0x56), RGB(0x63, 0xC1, 0x8B), RGB(0x51, 0xC2, 0xBE),
-			RGB(0x55, 0xA3, 0xE4), RGB(0x71, 0x86, 0xE7), RGB(0x9F, 0x74, 0xE0),
-			RGB(0xDC, 0x6A, 0xB4), RGB(0xF6, 0xA8, 0xA8), RGB(0xF9, 0xC4, 0x9C),
-			RGB(0xF6, 0xDD, 0x92), RGB(0xD3, 0xE2, 0x99), RGB(0x9D, 0xDA, 0xB8),
-			RGB(0x94, 0xDB, 0xD8), RGB(0x97, 0xC7, 0xF0), RGB(0xA9, 0xB7, 0xF1),
-			RGB(0xC6, 0xAB, 0xEC), RGB(0xEC, 0xA5, 0xD3), RGB(0xFB, 0xDC, 0xDC),
-			RGB(0xFD, 0xE8, 0xD6), RGB(0xFC, 0xF1, 0xD2), RGB(0xEC, 0xF2, 0xD4),
-			RGB(0xD5, 0xEE, 0xE1), RGB(0xD1, 0xEF, 0xEE), RGB(0xD3, 0xE7, 0xF9),
-			RGB(0xDC, 0xE3, 0xFA), RGB(0xE8, 0xDD, 0xF7), RGB(0xF8, 0xDC, 0xEE),
-			// clang-format on
-		};
+		return PathFromUtf8(path.str());
 	}
 
 	ui::shell_options WindowOptions()
@@ -86,27 +58,25 @@ public:
 
 	platform::cursor cursor() const override { return owner_.cursor_; }
 
-	void on_mouse_move(const core::pointi loc) override { owner_.OnMouseMove(loc); }
+	void on_pointer_move(const platform::pointer_event& e) override { owner_.OnMouseMove(e.loc); }
 
-	void on_mouse_left_button_down(const core::pointi loc, const platform::key_state keys) override
+	void on_pointer_down(const platform::pointer_event& e) override
 	{
-		controller::on_mouse_left_button_down(loc, keys);
-		owner_.OnLeftDown(loc, keys);
+		if (e.button != platform::pointer_button::left) return;
+		controller::on_pointer_down(e);
+		owner_.OnLeftDown(e.loc, e.keys);
 	}
 
-	void on_mouse_left_button_up(const core::pointi loc, const platform::key_state keys) override
+	void on_pointer_up(const platform::pointer_event& e) override
 	{
-		owner_.OnLeftUp(loc, keys);
+		if (e.button != platform::pointer_button::left) return;
+		owner_.OnLeftUp(e.loc, e.keys);
 	}
 
-	void on_mouse_middle_button_up(const core::pointi loc, const platform::key_state) override
+	void on_double_click(const platform::pointer_event& e) override
 	{
-		owner_.OnMiddleUp(loc);
-	}
-
-	void on_mouse_left_button_double_click(const core::pointi loc, const platform::key_state keys) override
-	{
-		owner_.OnDoubleClick(loc, keys);
+		if (e.button != platform::pointer_button::left) return;
+		owner_.OnDoubleClick(e.loc, e.keys);
 	}
 };
 
@@ -125,12 +95,18 @@ public:
 	void layout(render::measure_context& mc, const core::recti bounds_in) override
 	{
 		bounds = bounds_in;
-		owner_.LayoutContent(bounds, mc.scale_factor);
+		owner_.LayoutContent(mc, bounds);
 	}
 
 	void render(render::draw_context& dc, const core::pointi element_offset) const override
 	{
 		owner_.PaintContent(dc, bounds.offset(element_offset));
+		render_children(dc, element_offset);
+	}
+
+	void visit_children(const std::function<void(const ui::element_ptr&)>& visit) const override
+	{
+		if (owner_.tabs_) visit(owner_.tabs_);
 	}
 
 	ui::controller_ptr controller_from_location(const ui::element_host_ptr& host, const core::pointi loc,
@@ -147,8 +123,8 @@ bool SaveDocument(View& view, const bool forceSaveAs, const ui::frame_ptr& frame
 	view.FinishEditing();
 	Document& document = view.Doc();
 
-	const std::wstring existing = document.Path().wstring();
-	core::file_path selected(existing.empty() ? "" : core::utf16_to_utf8(existing));
+	const std::string existing = PathToUtf8(document.Path());
+	core::file_path selected(existing);
 	if (forceSaveAs || selected.is_empty())
 	{
 		const std::vector<platform::file_dialog_filter> filters = {{"fast-draw drawings (*.fdr)", "*.fdr"},
@@ -177,8 +153,9 @@ bool PromptToSave(View& view, const ui::frame_ptr& frame)
 	const auto answer = platform::message_box(nullptr, title, "fast-draw",
 	                                          {platform::message_box_buttons::yes_no_cancel,
 	                                           platform::message_box_icon::warning});
-	if (answer == platform::message_box_result::cancel) return false;
 	if (answer == platform::message_box_result::no) return true;
+	// A box nobody answered - an agent session shows none - saves nothing and keeps the document.
+	if (answer != platform::message_box_result::yes) return false;
 	return SaveDocument(view, false, frame);
 }
 
@@ -222,26 +199,19 @@ void MainWindow::Capture(const CaptureTarget target, const bool capture)
 
 void MainWindow::ConfigureControls()
 {
-	tabBar_.onInvalidate = [this]
-	{
-		Invalidate(tabBounds_);
-	};
-	tabBar_.onCapture = [this](const bool capture)
-	{
-		Capture(CaptureTarget::tabs, capture);
-	};
-	tabBar_.onSelect = [this](const int index)
+	const auto onSelect = [this](const int index)
 	{
 		ActivateTab(index);
 	};
-	tabBar_.onClose = [this](const int index)
+	const auto onClose = [this](const int index)
 	{
 		CloseTab(index);
 	};
-	tabBar_.onNewTab = [this]
+	const auto onNewTab = [this]
 	{
 		NewDocument();
 	};
+	tabs_ = MakeDocumentTabs(dpiScale_, onSelect, onClose, onNewTab);
 
 	stylePanel_.onInvalidate = [this]
 	{
@@ -255,9 +225,15 @@ void MainWindow::ConfigureControls()
 	{
 		if (View* view = ActiveView()) view->ApplyStyle(style);
 	};
-	stylePanel_.onPickColour = [this](const Color initial)
+	stylePanel_.onPickColour = [this](const Color initial, const Rect anchor, std::function<void(Color)> apply)
 	{
-		return PickColour(initial);
+		Rect within = anchor;
+		within.Offset(styleBounds_.left, styleBounds_.top);
+		PickColour(initial, within, std::move(apply));
+	};
+	picker_.onInvalidate = [this]
+	{
+		Invalidate();
 	};
 
 	palette_.onInvalidate = [this]
@@ -309,9 +285,13 @@ View* MainWindow::NewDocument()
 	{
 		SetCursor(cursor);
 	};
-	view->onPickColour = [this](const Color initial)
+	// The paper's colours open at the top left of the page's area, under the menu that asked for them.
+	view->onPickColour = [this](const Color initial, std::function<void(Color)> apply)
 	{
-		return PickColour(initial);
+		const int inset = ui::Scale(dpiScale_, 8);
+		const Rect anchor{viewBounds_.left + inset, viewBounds_.top + inset, viewBounds_.left + inset,
+		                  viewBounds_.top + inset};
+		PickColour(initial, anchor, std::move(apply));
 	};
 	view->onContextMenuRequested = [] {};
 	view->SetViewport({viewBounds_.width(), viewBounds_.height()}, dpiScale_);
@@ -325,6 +305,8 @@ View* MainWindow::NewDocument()
 void MainWindow::ActivateTab(const int index)
 {
 	if (index < 0 || index >= static_cast<int>(views_.size())) return;
+	// A colour asked for in one tab is not given to another.
+	picker_.Close();
 	activeIndex_ = index;
 	frame()->focus();
 	RefreshChrome();
@@ -364,35 +346,39 @@ void MainWindow::StepTab(const int delta)
 
 void MainWindow::RefreshChrome()
 {
-	RefreshMenuState();
-	std::vector<std::wstring> titles;
+	std::vector<std::string> titles;
 	titles.reserve(views_.size());
 	for (const auto& view : views_)
 	{
-		std::wstring title = view->Doc().Title();
-		if (view->Doc().IsModified()) title += L" \u2022";
+		std::string title = core::utf16_to_utf8(view->Doc().Title());
+		if (view->Doc().IsModified()) title += " \xE2\x80\xA2";
 		titles.push_back(std::move(title));
 	}
-	tabBar_.SetTabs(std::move(titles), activeIndex_);
+	tabs_->tabs(std::move(titles), activeIndex_);
 
 	if (View* view = ActiveView())
 	{
 		stylePanel_.SetStyle(view->EffectiveStyle(), !view->Selection().empty());
 		palette_.SetActive(view->CurrentTool());
 		const std::wstring wideTitle = view->Doc().Title();
-		frame()->window_text(core::utf16_to_utf8(wideTitle) + " - fast-draw");
+		window()->title(core::utf16_to_utf8(wideTitle) + " - fast-draw");
 	}
 	else
 	{
-		frame()->window_text("fast-draw");
+		window()->title("fast-draw");
 	}
 }
 
-void MainWindow::LayoutContent(const core::recti bounds, const double dpiScale)
+// The strip is laid out with the parts, at fonts made for the window's scale.
+void MainWindow::LayoutContent(render::measure_context& mc, const core::recti bounds)
 {
+	// The colour picker stands beside what opened it, which a new size moves.
+	if (bounds != contentBounds_) picker_.Close();
 	contentBounds_ = bounds;
-	dpiScale_ = dpiScale;
+	dpiScale_ = mc.scale_factor;
 	LayoutParts();
+	tabs_->styles(DocumentTabStyles(dpiScale_));
+	tabs_->layout(mc, tabBounds_.offset(contentBounds_.left, contentBounds_.top));
 }
 
 void MainWindow::LayoutParts()
@@ -405,16 +391,16 @@ void MainWindow::LayoutParts()
 	tabBounds_ = {sidebar, 0, width, tabHeight};
 	viewBounds_ = {sidebar, tabHeight, width, height};
 
+	// The style panel takes the height its controls need, and the palette the rest: a short sidebar shrinks the
+	// palette's cells, down to the least it can show them all in, before the panel gives up any of its rows.
+	const int paletteFloor = ShapePalette::MinimumHeight(sidebar, dpiScale_);
 	const int styleHeight = sidebarVisible_ ? (std::min)(stylePanel_.PreferredHeight(dpiScale_),
-	                                                     (std::max)(0, height - ui::Scale(dpiScale_, kPaletteFloor)))
+	                                                     (std::max)(0, height - paletteFloor))
 	                                        : 0;
 	const int paletteHeight = sidebarVisible_ ? (std::max)(0, height - styleHeight) : 0;
 	paletteBounds_ = {0, 0, sidebar, paletteHeight};
 	styleBounds_ = {0, paletteHeight, sidebar, height};
 
-	tabBar_.SetExtent({(std::max)(0, tabBounds_.right - tabBounds_.left),
-	                   (std::max)(0, tabBounds_.bottom - tabBounds_.top)},
-	                  dpiScale_);
 	palette_.SetExtent({(std::max)(0, paletteBounds_.right - paletteBounds_.left),
 	                    (std::max)(0, paletteBounds_.bottom - paletteBounds_.top)},
 	                   dpiScale_);
@@ -429,7 +415,8 @@ void MainWindow::LayoutParts()
 	Invalidate();
 }
 
-// Each part draws in its own coordinates, moved to where it sits and clipped to it.
+// Each part draws in its own coordinates, moved to where it sits and clipped to
+// it; the tab strip draws itself over the ground drawn for it here.
 void MainWindow::PaintContent(render::draw_context& dc, const core::recti area)
 {
 	dc.draw_rect(area, ui::ToCoreColor(ui::kChrome));
@@ -443,7 +430,8 @@ void MainWindow::PaintContent(render::draw_context& dc, const core::recti area)
 		draw(local);
 	};
 
-	paint(tabBounds_, [this](render::draw_context& local) { tabBar_.Render(local); });
+	if (const core::recti tabs = tabBounds_.offset(area.left, area.top); !tabs.is_empty())
+		dc.draw_rect(tabs, ui::ToCoreColor(ui::kChromeDeep));
 	if (sidebarVisible_)
 	{
 		paint(paletteBounds_, [this](render::draw_context& local) { palette_.Render(local); });
@@ -451,6 +439,12 @@ void MainWindow::PaintContent(render::draw_context& dc, const core::recti area)
 	}
 	if (const View* view = ActiveView())
 		paint(viewBounds_, [view](render::draw_context& local) { view->Render(local); });
+	if (picker_.IsOpen())
+	{
+		render::scoped_clip clip(dc, area);
+		ui::offset_draw_context local(dc, area.top_left());
+		picker_.Render(local);
+	}
 }
 
 void MainWindow::OpenDocument()
@@ -460,24 +454,28 @@ void MainWindow::OpenDocument()
 	                                                           {"All files (*.*)", "*.*"}};
 	if (!platform::prompt_for_open_paths(selected, filters, true)) return;
 
-	for (const core::file_path& file : selected)
+	const Document::ErrorHandler report =
+		[this](std::wstring_view action, const std::filesystem::path& failed, std::string_view detail)
 	{
-		View* view = NewDocument();
-		const std::filesystem::path path = NativePath(file);
-		const Document::ErrorHandler report =
-			[this](std::wstring_view action, const std::filesystem::path& failed, std::string_view detail)
-		{
-			ReportDocumentError(action, failed, detail);
-		};
-		if (!view->Doc().Load(path, report))
-		{
-			views_.pop_back();
-			activeIndex_ = views_.empty() ? -1 : static_cast<int>(views_.size()) - 1;
-			if (views_.empty()) NewDocument();
-			RefreshChrome();
-			Invalidate();
-		}
+		ReportDocumentError(action, failed, detail);
+	};
+	for (const core::file_path& file : selected) OpenPath(file, report);
+}
+
+bool MainWindow::OpenPath(const core::file_path& file, const Document::ErrorHandler& report)
+{
+	View* view = NewDocument();
+	const bool opened = view->Doc().Load(NativePath(file), report);
+	if (!opened)
+	{
+		views_.pop_back();
+		activeIndex_ = views_.empty() ? -1 : static_cast<int>(views_.size()) - 1;
+		if (views_.empty()) NewDocument();
 	}
+	// The tab was named before the drawing was read.
+	RefreshChrome();
+	Invalidate();
+	return opened;
 }
 
 void MainWindow::OnCommand(const int id)
@@ -510,17 +508,17 @@ void MainWindow::OnCommand(const int id)
 			                      {platform::message_box_buttons::ok, platform::message_box_icon::warning});
 		return;
 	}
-	case ID_APP_EXIT: frame()->close(); return;
+	case ID_APP_EXIT: window()->close(); return;
 	case ID_APP_ABOUT:
 		platform::message_box(nullptr, "fast-draw 2.0\n\nA small vector drawing program.", "About fast-draw",
 		                      {platform::message_box_buttons::ok, platform::message_box_icon::info});
 		return;
 	case ID_WINDOW_NEXT_TAB: StepTab(1); return;
 	case ID_WINDOW_PREV_TAB: StepTab(-1); return;
-	case ID_WINDOW_CLOSE_TAB: CloseTab(activeIndex_); return;
 	case ID_VIEW_SIDEBAR:
+		picker_.Close();
 		sidebarVisible_ = !sidebarVisible_;
-		LayoutParts();
+		frame()->layout();
 		return;
 	default: break;
 	}
@@ -537,19 +535,24 @@ std::vector<ui::command_ptr> MainWindow::make_menus()
 	{
 		return std::vector<platform::keyboard_accelerator_t>{{key, state}};
 	};
-	const auto leaf = [this](std::string text, const int id, std::vector<platform::keyboard_accelerator_t> kba = {})
+	// A command's id names it to agents and tests: the path of menu rows that leads to it.
+	const auto leaf = [this](std::string id, std::string text, const int number,
+	                         std::vector<platform::keyboard_accelerator_t> accelerators = {})
 	{
+		commandNumbers_[id] = number;
 		auto command = std::make_shared<ui::command>();
+		command->id = std::move(id);
 		command->text = std::move(text);
-		command->opaque = id;
-		command->kba = std::move(kba);
-		if (!command->kba.empty())
+		command->accelerators = std::move(accelerators);
+		command->invoke = [this, number]
 		{
-			command->keyboard_accelerator_text = platform::format_keyboard_accelerator(command->kba);
-		}
-		command->invoke = [this, id]
+			OnCommand(number);
+		};
+		// Its state is asked for as a menu shows it, a key runs it or an agent reads it, never on every change:
+		// Paste's reads the clipboard.
+		command->update = [this, number](ui::command& self)
 		{
-			OnCommand(id);
+			UpdateCommand(self, number);
 		};
 		return command;
 	};
@@ -558,13 +561,12 @@ std::vector<ui::command_ptr> MainWindow::make_menus()
 	{
 		return ui::command_ptr{};
 	};
-	const auto submenu = [this](std::string text, std::vector<ui::command_ptr> children)
+	const auto submenu = [](std::string text, std::vector<ui::command_ptr> children)
 	{
 		auto command = std::make_shared<ui::command>();
 		command->text = std::move(text);
-		command->menu = [this, children = std::move(children)]
+		command->menu = [children = std::move(children)]
 		{
-			RefreshCommandState(children);
 			return children;
 		};
 		return command;
@@ -581,77 +583,81 @@ std::vector<ui::command_ptr> MainWindow::make_menus()
 		return accelerator(key, ctrl | shift);
 	};
 
+	// Printing is Windows' printer dialog: where the platform cannot print, Print and Ctrl+P are left out.
+	auto print = leaf("file_print", "&Print...", ID_FILE_PRINT, ctrlKey(U'P'));
+	print->visible = platform::can_print();
+
 	std::vector<ui::command_ptr> file{
-		leaf("&New", ID_FILE_NEW, ctrlKey(U'N')),
-		leaf("&Open...", ID_FILE_OPEN, ctrlKey(U'O')),
-		leaf("&Close", ID_FILE_CLOSE, ctrlKey(U'W')),
-		leaf("&Save", ID_FILE_SAVE, ctrlKey(U'S')),
-		leaf("Save &As...", ID_FILE_SAVE_AS),
-		leaf("E&xport as PNG...", ID_FILE_EXPORT_PNG),
+		leaf("file_new", "&New", ID_FILE_NEW, ctrlKey(U'N')),
+		leaf("file_open", "&Open...", ID_FILE_OPEN, ctrlKey(U'O')),
+		leaf("file_close", "&Close", ID_FILE_CLOSE, ctrlKey(U'W')),
+		leaf("file_save", "&Save", ID_FILE_SAVE, ctrlKey(U'S')),
+		leaf("file_save_as", "Save &As...", ID_FILE_SAVE_AS),
+		leaf("file_export_as_png", "&Export as PNG...", ID_FILE_EXPORT_PNG),
 		separator(),
-		leaf("&Print...", ID_FILE_PRINT, ctrlKey(U'P')),
+		std::move(print),
 		separator(),
-		leaf("E&xit", ID_APP_EXIT),
+		leaf("file_exit", "E&xit", ID_APP_EXIT),
 	};
 
 	std::vector<ui::command_ptr> edit{
-		leaf("&Undo", ID_EDIT_UNDO, ctrlKey(U'Z')),
-		leaf("&Redo", ID_EDIT_REDO, ctrlKey(U'Y')),
+		leaf("edit_undo", "&Undo", ID_EDIT_UNDO, ctrlKey(U'Z')),
+		leaf("edit_redo", "&Redo", ID_EDIT_REDO, {{U'Y', ctrl}, {U'Z', ctrl | shift}}),
 		separator(),
-		leaf("Cu&t", ID_EDIT_CUT, ctrlKey(U'X')),
-		leaf("&Copy", ID_EDIT_COPY, ctrlKey(U'C')),
-		leaf("&Paste", ID_EDIT_PASTE, ctrlKey(U'V')),
-		leaf("&Delete", ID_EDIT_CLEAR, accelerator(platform::keys::DEL, 0)),
+		leaf("edit_cut", "Cu&t", ID_EDIT_CUT, ctrlKey(U'X')),
+		leaf("edit_copy", "&Copy", ID_EDIT_COPY, ctrlKey(U'C')),
+		leaf("edit_paste", "&Paste", ID_EDIT_PASTE, ctrlKey(U'V')),
+		leaf("edit_delete", "&Delete", ID_EDIT_CLEAR, accelerator(platform::keys::DEL, 0)),
 		separator(),
-		leaf("D&uplicate", ID_EDIT_DUPLICATE, ctrlKey(U'D')),
-		leaf("Select &All", ID_EDIT_SELECT_ALL, ctrlKey(U'A')),
-		leaf("Edit &Label", ID_EDIT_TEXT, accelerator(platform::keys::F2, 0)),
+		leaf("edit_duplicate", "Dupl&icate", ID_EDIT_DUPLICATE, ctrlKey(U'D')),
+		leaf("edit_select_all", "Select &All", ID_EDIT_SELECT_ALL, ctrlKey(U'A')),
+		leaf("edit_edit_label", "Edit &Label", ID_EDIT_TEXT, accelerator(platform::keys::F2, 0)),
 	};
-	edit[1]->kba.push_back({U'Z', ctrl | shift});
-	edit[1]->keyboard_accelerator_text = platform::format_keyboard_accelerator(edit[1]->kba);
 
 	std::vector<ui::command_ptr> pages{
 		// clang-format off
-		leaf("&Letter Landscape", ID_PAGE_LETTER_LANDSCAPE),
-		leaf("Letter &Portrait", ID_PAGE_LETTER_PORTRAIT),
-		leaf("&A4 Landscape", ID_PAGE_A4_LANDSCAPE),
-		leaf("A&4 Portrait", ID_PAGE_A4_PORTRAIT),
-		leaf("A&3 Landscape", ID_PAGE_A3_LANDSCAPE),
+		leaf("view_page_size_letter_landscape", "&Letter Landscape", ID_PAGE_LETTER_LANDSCAPE),
+		leaf("view_page_size_letter_portrait", "Letter &Portrait", ID_PAGE_LETTER_PORTRAIT),
+		leaf("view_page_size_a4_landscape", "&A4 Landscape", ID_PAGE_A4_LANDSCAPE),
+		leaf("view_page_size_a4_portrait", "A&4 Portrait", ID_PAGE_A4_PORTRAIT),
+		leaf("view_page_size_a3_landscape", "A&3 Landscape", ID_PAGE_A3_LANDSCAPE),
 		// clang-format on
 	};
 	std::vector<ui::command_ptr> view{
-		leaf("Zoom &In", ID_VIEW_ZOOM_IN, {{platform::keys::OEM_PLUS, ctrl}, {platform::keys::ADD, ctrl}}),
-		leaf("Zoom &Out", ID_VIEW_ZOOM_OUT, {{platform::keys::OEM_MINUS, ctrl}, {platform::keys::SUBTRACT, ctrl}}),
-		leaf("&Actual Size", ID_VIEW_ZOOM_ACTUAL, ctrlKey(U'0')),
-		leaf("&Fit Page", ID_VIEW_ZOOM_FIT, ctrlKey(U'9')),
+		leaf("view_zoom_in", "Zoom &In", ID_VIEW_ZOOM_IN,
+	         {{platform::keys::OEM_PLUS, ctrl}, {platform::keys::ADD, ctrl}}),
+		leaf("view_zoom_out", "Zoom &Out", ID_VIEW_ZOOM_OUT,
+	         {{platform::keys::OEM_MINUS, ctrl}, {platform::keys::SUBTRACT, ctrl}}),
+		leaf("view_actual_size", "&Actual Size", ID_VIEW_ZOOM_ACTUAL, ctrlKey(U'0')),
+		leaf("view_fit_page", "&Fit Page", ID_VIEW_ZOOM_FIT, ctrlKey(U'9')),
 		separator(),
-		leaf("&Grid", ID_VIEW_GRID),
-		leaf("S&nap to Grid", ID_VIEW_SNAP),
-		leaf("&Paper Colour...", ID_VIEW_PAPER_COLOUR),
+		leaf("view_grid", "&Grid", ID_VIEW_GRID),
+		leaf("view_snap_to_grid", "S&nap to Grid", ID_VIEW_SNAP),
+		leaf("view_paper_colour", "&Paper Colour...", ID_VIEW_PAPER_COLOUR),
 		submenu("Page Si&ze", std::move(pages)),
 		separator(),
-		leaf("&Sidebar", ID_VIEW_SIDEBAR),
+		leaf("view_sidebar", "&Sidebar", ID_VIEW_SIDEBAR),
 	};
 
 	std::vector<ui::command_ptr> arrange{
-		leaf("Bring to &Front", ID_OBJECT_FRONT),
-		leaf("Send to &Back", ID_OBJECT_BACK),
-		leaf("Bring F&orward", ID_OBJECT_FORWARD),
-		leaf("Send Back&ward", ID_OBJECT_BACKWARD),
+		leaf("arrange_bring_to_front", "Bring to &Front", ID_OBJECT_FRONT),
+		leaf("arrange_send_to_back", "Send to &Back", ID_OBJECT_BACK),
+		leaf("arrange_bring_forward", "Bring F&orward", ID_OBJECT_FORWARD),
+		leaf("arrange_send_backward", "Send Back&ward", ID_OBJECT_BACKWARD),
 		separator(),
-		leaf("Align &Left", ID_OBJECT_ALIGN_LEFT),
-		leaf("Align &Centre", ID_OBJECT_ALIGN_CENTRE),
-		leaf("Align &Right", ID_OBJECT_ALIGN_RIGHT),
-		leaf("Align &Top", ID_OBJECT_ALIGN_TOP),
-		leaf("Align &Middle", ID_OBJECT_ALIGN_MIDDLE),
-		leaf("Align Botto&m", ID_OBJECT_ALIGN_BOTTOM),
+		leaf("arrange_align_left", "Align &Left", ID_OBJECT_ALIGN_LEFT),
+		leaf("arrange_align_centre", "Align &Centre", ID_OBJECT_ALIGN_CENTRE),
+		leaf("arrange_align_right", "Align &Right", ID_OBJECT_ALIGN_RIGHT),
+		leaf("arrange_align_top", "Align &Top", ID_OBJECT_ALIGN_TOP),
+		leaf("arrange_align_middle", "Align &Middle", ID_OBJECT_ALIGN_MIDDLE),
+		leaf("arrange_align_bottom", "Align Botto&m", ID_OBJECT_ALIGN_BOTTOM),
 	};
+	// File > Close closes the tab, so the Window menu only moves between them.
 	std::vector<ui::command_ptr> window{
-		leaf("&Next Tab", ID_WINDOW_NEXT_TAB, ctrlKey(platform::keys::TAB)),
-		leaf("&Previous Tab", ID_WINDOW_PREV_TAB, ctrlShiftKey(platform::keys::TAB)),
-		leaf("&Close Tab", ID_WINDOW_CLOSE_TAB, ctrlKey(U'W')),
+		leaf("window_next_tab", "&Next Tab", ID_WINDOW_NEXT_TAB, ctrlKey(platform::keys::TAB)),
+		leaf("window_previous_tab", "&Previous Tab", ID_WINDOW_PREV_TAB, ctrlShiftKey(platform::keys::TAB)),
 	};
-	std::vector<ui::command_ptr> help{leaf("&About fast-draw...", ID_APP_ABOUT)};
+	std::vector<ui::command_ptr> help{leaf("help_about_fast_draw", "&About fast-draw...", ID_APP_ABOUT)};
 
 	return {
 		submenu("&File", std::move(file)),     submenu("&Edit", std::move(edit)),
@@ -660,95 +666,63 @@ std::vector<ui::command_ptr> MainWindow::make_menus()
 	};
 }
 
-void MainWindow::RefreshCommandState(const std::vector<ui::command_ptr>& commands)
+void MainWindow::UpdateCommand(ui::command& command, const int id) const
 {
-	const auto needs_view = [](const int id)
+	bool enabled = true;
+	bool checked = false;
+	switch (id)
 	{
-		switch (id)
-		{
-		case ID_FILE_NEW:
-		case ID_APP_EXIT:
-		case ID_APP_ABOUT:
-		case ID_VIEW_SIDEBAR:
-		case ID_WINDOW_NEXT_TAB:
-		case ID_WINDOW_PREV_TAB: return false;
-		default: return true;
-		}
-	};
-
-	for (const auto& command : commands)
-	{
-		if (!command) continue;
-		if (command->opaque.has_value())
-		{
-			const int id = std::any_cast<int>(command->opaque);
-			bool enabled = !needs_view(id);
-			bool checked = false;
-			if (View* view = ActiveView())
-			{
-				view->QueryCommandState(id, enabled, checked);
-			}
-			if (id == ID_VIEW_SIDEBAR) checked = sidebarVisible_;
-			command->enable = enabled;
-			command->checked = checked;
-		}
-		if (command->menu) RefreshCommandState(command->menu());
+	case ID_FILE_NEW:
+	case ID_APP_EXIT:
+	case ID_APP_ABOUT:
+	case ID_VIEW_SIDEBAR:
+	case ID_WINDOW_NEXT_TAB:
+	case ID_WINDOW_PREV_TAB: break;
+	default:
+		enabled = false;
+		if (const View* view = ActiveView()) view->QueryCommandState(id, enabled, checked);
+		break;
 	}
+	if (id == ID_VIEW_SIDEBAR) checked = sidebarVisible_;
+	command.enable = enabled;
+	command.checked = checked;
 }
 
-void MainWindow::RefreshMenuState()
+void MainWindow::PickColour(const Color initial, const Rect anchor, std::function<void(Color)> apply)
 {
-	RefreshCommandState(menus());
-}
-
-std::optional<Color> MainWindow::PickColour(const Color initial)
-{
-	std::optional<Color> selected;
-	std::vector<ui::command_ptr> colours;
-	int index = 0;
-	for (const Color colour : PaletteColours())
-	{
-		auto command = std::make_shared<ui::command>();
-		command->text = "Colour " + std::to_string(index++);
-		command->checked = colour == initial;
-		command->invoke = [&selected, colour]
-		{
-			selected = colour;
-		};
-		colours.push_back(std::move(command));
-	}
-
-	const core::pointi cursor = platform::cursor_position();
-	frame()->track_menu(core::recti(cursor, core::sizei{}), colours);
-	return selected;
+	// Below the tab strip, which draws over the content.
+	const Rect area{0, tabBounds_.bottom, contentBounds_.width(), contentBounds_.height()};
+	HideTip();
+	picker_.Open(anchor, area, initial, dpiScale_, std::move(apply));
 }
 
 std::vector<ui::command_ptr> MainWindow::BuildContextMenu() const
 {
 	std::vector<ui::command_ptr> items;
-	const auto add = [this, &items](std::string text, const int id)
+	const uint32_t ctrl = platform::keyboard_accelerator_t::control;
+	const auto add = [this, &items](std::string text, const int id, const platform::keyboard_accelerator_t key = {})
 	{
 		auto command = std::make_shared<ui::command>();
 		command->text = std::move(text);
-		command->opaque = id;
+		// The keys the menu bar's command takes: shown here, not bound twice.
+		if (key.key != 0) command->accelerator_text = platform::format_keyboard_accelerator({key});
 		command->invoke = [this, id]
 		{
 			const_cast<MainWindow*>(this)->OnCommand(id);
 		};
-		bool enabled = false;
-		bool checked = false;
-		if (View* view = ActiveView()) view->QueryCommandState(id, enabled, checked);
-		command->enable = enabled;
-		command->checked = checked;
+		UpdateCommand(*command, id);
 		items.push_back(std::move(command));
 	};
-	add("Cut", ID_EDIT_CUT);
-	add("Copy", ID_EDIT_COPY);
-	add("Delete", ID_EDIT_CLEAR);
-	add("Duplicate", ID_EDIT_DUPLICATE);
-	add("Edit Label", ID_EDIT_TEXT);
-	add("Bring to Front", ID_OBJECT_FRONT);
-	add("Send to Back", ID_OBJECT_BACK);
+	add("Cu&t", ID_EDIT_CUT, {U'X', ctrl});
+	add("&Copy", ID_EDIT_COPY, {U'C', ctrl});
+	add("&Paste", ID_EDIT_PASTE, {U'V', ctrl});
+	items.emplace_back();
+	add("Dupl&icate", ID_EDIT_DUPLICATE, {U'D', ctrl});
+	add("&Delete", ID_EDIT_CLEAR, {platform::keys::DEL, 0});
+	add("Edit &Label", ID_EDIT_TEXT, {platform::keys::F2, 0});
+	items.emplace_back();
+	add("Bring to &Front", ID_OBJECT_FRONT);
+	add("Send to &Back", ID_OBJECT_BACK);
 	return items;
 }
 
@@ -776,15 +750,12 @@ void MainWindow::ReportDocumentError(const std::wstring_view action, const std::
 namespace
 {
 
-#ifdef _WIN32
-	platform::window* NativePlatformWindow(const ui::frame_ptr& frame)
+	// Where a point on the screen falls in the frame's client area.
+	std::optional<core::pointi> ScreenToClient(const ui::frame_ptr& frame, const core::pointi screen)
 	{
-		if (!frame) return nullptr;
-		const std::any handle = frame->handle();
-		const auto hwnd = std::any_cast<HWND>(&handle);
-		return hwnd ? ::platform_window_from_native(*hwnd) : nullptr;
+		if (!frame) return std::nullopt;
+		return frame->screen_to_client(screen);
 	}
-#endif
 
 } // namespace
 
@@ -813,15 +784,227 @@ bool MainWindow::start(const std::string_view)
 		}
 	}
 
-	platform::set_frame_delay(500);
+	platform::set_frame_delay(std::chrono::milliseconds(500));
 	RefreshChrome();
 	frame()->focus();
 	return true;
 }
 
+bool MainWindow::parse_command_line(const std::string_view command_line)
+{
+	const bool console = serve_agent(command_line);
+	if (agent()) AddAgentTools();
+	return console;
+}
+
+void MainWindow::AddAgentTools()
+{
+	core::mcp::tool tool;
+	tool.name = "open";
+	tool.title = "Open a drawing";
+	tool.description = "Opens a fast-draw drawing (.fdr) by its full path in a new tab, as File > Open does, and "
+					   "answers with the drawing the window then shows: its shapes, their labels and the selection.";
+	tool.input_schema =
+		R"({"type":"object","properties":{"path":{"type":"string","description":"The drawing's full path"}},"required":["path"],"additionalProperties":false})";
+	tool.handler = [this](const core::mcp::call_ptr& call)
+	{
+		const auto path = call->text("path");
+		if (path.empty())
+		{
+			call->finish(core::mcp::tool_result::error("Say which drawing to open: its full path"));
+			return;
+		}
+		if (agent()->refused_while_modal(call)) return;
+
+		std::string why;
+		const Document::ErrorHandler report =
+			[&why](std::wstring_view, const std::filesystem::path&, const std::string_view detail)
+		{
+			why = detail;
+		};
+		if (!OpenPath(core::file_path(path), report))
+		{
+			call->finish(core::mcp::tool_result::error(std::format("Could not open {}: {}", path, why)));
+			return;
+		}
+
+		core::json::writer json;
+		json.object();
+		auto text = agent_view(json, 20);
+		json.end_object();
+		call->finish(core::mcp::structured_result(std::move(text), json.str()));
+	};
+	agent()->add(std::move(tool), ui::agent_tier::read, true);
+}
+
+std::vector<ui::agent_command> MainWindow::agent_commands()
+{
+	auto commands = shell::agent_commands();
+
+	for (auto& c : commands)
+	{
+		const auto number = commandNumbers_.find(c.command->id);
+		if (number == commandNumbers_.end()) continue;
+
+		switch (number->second)
+		{
+		case ID_APP_EXIT:
+			// Exit stays the watching user's way to close the window.
+			c.need = ui::agent_tier::refused;
+			c.why = "ends the session: close the session's input instead";
+			c.user_may_run = true;
+			break;
+		case ID_FILE_SAVE:
+		case ID_FILE_SAVE_AS:
+		case ID_FILE_EXPORT_PNG:
+			c.need = ui::agent_tier::write;
+			c.why = "writes a file";
+			break;
+		case ID_FILE_PRINT:
+			c.need = ui::agent_tier::write;
+			c.why = "prints on the user's printer";
+			break;
+		case ID_EDIT_CUT:
+		case ID_EDIT_COPY:
+			c.need = ui::agent_tier::write;
+			c.why = "changes the clipboard";
+			break;
+		default: break;
+		}
+	}
+
+	return commands;
+}
+
+// The window's own controls, then the sidebar's tools and style controls and the colour picker's swatches - drawn by
+// the app, so named here - each a button pressed where it is drawn, then the content as a whole, last.
+void MainWindow::agent_targets(ui::agent_walk& walk)
+{
+	const ui::agent_region region{.scope = "window", .frame = frame()};
+	walk.host(region, *this);
+
+	const auto add = [&](std::string label, Rect bounds, const core::recti& part, const bool enabled,
+	                     const std::optional<bool> checked)
+	{
+		bounds.Offset(contentBounds_.left + part.left, contentBounds_.top + part.top);
+		ui::agent_target target;
+		target.kind = "button";
+		target.label = std::move(label);
+		target.enabled = enabled;
+		target.checked = checked;
+		target.bounds = {bounds.left, bounds.top, bounds.right, bounds.bottom};
+		walk.target(region, std::move(target));
+	};
+	if (picker_.IsOpen())
+	{
+		const auto colours = ColourPicker::Colours();
+		for (int i = 0; i < static_cast<int>(colours.size()); ++i)
+			add(ColourPicker::HexName(colours[static_cast<std::size_t>(i)]), picker_.CellBounds(i), core::recti{}, true,
+			    std::nullopt);
+	}
+	if (sidebarVisible_)
+	{
+		const bool drawing = ActiveView() != nullptr;
+		for (int i = 0; i < ShapePalette::Count(); ++i)
+		{
+			const Rect bounds = palette_.ItemBounds(i);
+			if (bounds.bottom > paletteBounds_.height()) break;
+			add(ShapePalette::Describe(i), bounds, paletteBounds_, drawing, palette_.IsActive(i));
+		}
+		for (int i = 0; i < StylePanel::ItemCount(); ++i)
+		{
+			const Rect bounds = stylePanel_.ItemBounds(i);
+			if (bounds.bottom > styleBounds_.height()) continue;
+			add(StylePanel::Describe(i), bounds, styleBounds_, true, stylePanel_.Checked(i));
+		}
+	}
+
+	if (const auto shown = content(); !shown || !shown->is_visible()) return;
+	ui::agent_target whole;
+	whole.kind = "content";
+	whole.label = "content";
+	whole.bounds = content_bounds();
+	walk.target(region, std::move(whole));
+}
+
+std::string MainWindow::agent_view(core::json::writer& json, const size_t listed)
+{
+	json.integer("tabs", static_cast<int64_t>(views_.size()));
+	json.boolean("sidebar", sidebarVisible_);
+	json.boolean("colour_picker", picker_.IsOpen());
+	const View* view = ActiveView();
+	if (!view) return "No drawing is open";
+
+	const Document& document = view->Doc();
+	const auto& objects = document.Objects();
+	const std::string title = core::utf16_to_utf8(document.Title());
+	json.text("drawing", title);
+	if (document.HasPath()) json.text("path", PathToUtf8(document.Path()));
+	json.boolean("modified", document.IsModified());
+	json.integer("shape_count", static_cast<int64_t>(objects.size()));
+	json.integer("selected", static_cast<int64_t>(view->Selection().size()));
+
+	std::string text = std::format("{}{}, tab {} of {}: {} shapes, {} selected", title,
+	                               document.IsModified() ? " (modified)" : "", activeIndex_ + 1, views_.size(),
+	                               objects.size(), view->Selection().size());
+	if (picker_.IsOpen()) text += "; the colour picker is open: press a swatch, or Escape";
+	json.key("shapes").array();
+	for (std::size_t i = 0; i < objects.size() && i < listed; ++i)
+	{
+		const DrawObj& object = objects[i];
+		const std::string label = Utf8Encode(object.text);
+		json.object().text("shape", ShapeKindName(object.kind));
+		if (!label.empty()) json.text("text", label);
+		json.end_object();
+		text += std::format("\n  {}{}", ShapeKindName(object.kind), label.empty() ? "" : " \"" + label + "\"");
+	}
+	json.end_array();
+	return text;
+}
+
 void MainWindow::frame_tick()
 {
 	if (View* view = ActiveView()) view->OnTimer(1);
+	tips_.tick();
+}
+
+void MainWindow::UpdateTip()
+{
+	// Nothing is explained while a press is held: a drag out of the palette carries its tool along.
+	if (captured_)
+	{
+		HideTip();
+		return;
+	}
+	const auto show = [this](const std::string& text, Rect bounds, const core::recti& part)
+	{
+		bounds.Offset(part.left, part.top);
+		ShowTip(text, bounds);
+	};
+	// The palette's tools and the style panel's controls say what they are in a bubble; the colour picker names the
+	// swatch under the pointer in its own header.
+	if (palette_.Hot() >= 0)
+		show(ShapePalette::Describe(palette_.Hot()), palette_.ItemBounds(palette_.Hot()), paletteBounds_);
+	else if (stylePanel_.Hot() >= 0)
+		show(StylePanel::Describe(stylePanel_.Hot()), stylePanel_.ItemBounds(stylePanel_.Hot()), styleBounds_);
+	else HideTip();
+}
+
+void MainWindow::ShowTip(const std::string& text, const Rect bounds)
+{
+	auto& command = tipCommands_[text];
+	if (!command)
+	{
+		command = std::make_shared<ui::command>();
+		command->text = ui::escape_mnemonic(text);
+	}
+	const auto origin = frame()->client_to_screen({contentBounds_.left + bounds.left, contentBounds_.top + bounds.top});
+	tips_.hover(frame(), command, {origin.x, origin.y, origin.x + bounds.Width(), origin.y + bounds.Height()});
+}
+
+void MainWindow::HideTip()
+{
+	tips_.hover(frame(), nullptr, {});
 }
 
 bool MainWindow::can_exit()
@@ -831,7 +1014,7 @@ bool MainWindow::can_exit()
 
 void MainWindow::final_exit()
 {
-	platform::set_frame_delay(0);
+	platform::set_frame_delay(std::chrono::milliseconds(0));
 	shell::final_exit();
 }
 
@@ -847,12 +1030,11 @@ MainWindow::CaptureTarget MainWindow::Route(const core::pointi point) const
 	if (captured_) return captureTarget_;
 	const Point local{point.x - contentBounds_.left, point.y - contentBounds_.top};
 	if (!Contains(Rect{0, 0, contentBounds_.width(), contentBounds_.height()}, local)) return CaptureTarget::none;
-	const Rect tab{tabBounds_.left, tabBounds_.top, tabBounds_.right, tabBounds_.bottom};
+	if (picker_.IsOpen() && Contains(picker_.Bounds(), local)) return CaptureTarget::picker;
 	const Rect palette{paletteBounds_.left, paletteBounds_.top, paletteBounds_.right, paletteBounds_.bottom};
 	const Rect style{styleBounds_.left, styleBounds_.top, styleBounds_.right, styleBounds_.bottom};
 	const Rect view{viewBounds_.left, viewBounds_.top, viewBounds_.right, viewBounds_.bottom};
 	if (Contains(view, local)) return CaptureTarget::view;
-	if (Contains(tab, local)) return CaptureTarget::tabs;
 	if (Contains(palette, local)) return CaptureTarget::palette;
 	if (Contains(style, local)) return CaptureTarget::style;
 	return CaptureTarget::none;
@@ -864,9 +1046,9 @@ Point MainWindow::LocalPoint(const CaptureTarget target, const core::pointi poin
 	switch (target)
 	{
 	case CaptureTarget::view: return {local.x - viewBounds_.left, local.y - viewBounds_.top};
-	case CaptureTarget::tabs: return {local.x - tabBounds_.left, local.y - tabBounds_.top};
 	case CaptureTarget::palette: return {local.x - paletteBounds_.left, local.y - paletteBounds_.top};
 	case CaptureTarget::style: return {local.x - styleBounds_.left, local.y - styleBounds_.top};
+	case CaptureTarget::picker:
 	case CaptureTarget::none: return local;
 	}
 	return local;
@@ -879,13 +1061,12 @@ void MainWindow::OnMouseMove(const core::pointi loc)
 	const bool alt = keys.alt;
 	// Only the view chooses a pointer; a palette drag sets its own as it moves.
 	if (route != CaptureTarget::view) cursor_ = platform::cursor::normal;
+	// What the pointer has left loses its highlight.
+	if (route != CaptureTarget::palette) palette_.OnMouseLeave();
+	if (route != CaptureTarget::style) stylePanel_.OnMouseLeave();
 	if (route == CaptureTarget::view)
 	{
 		if (View* view = ActiveView()) view->OnMouseMove(LocalPoint(route, loc), keys.shift, keys.control, alt);
-	}
-	else if (route == CaptureTarget::tabs)
-	{
-		tabBar_.OnMouseMove(LocalPoint(route, loc));
 	}
 	else if (route == CaptureTarget::palette)
 	{
@@ -895,26 +1076,34 @@ void MainWindow::OnMouseMove(const core::pointi loc)
 	{
 		stylePanel_.OnMouseMove(LocalPoint(route, loc));
 	}
+	else if (route == CaptureTarget::picker)
+	{
+		picker_.OnMouseMove(LocalPoint(route, loc));
+	}
+	UpdateTip();
 }
 
-void MainWindow::on_mouse_leave(const core::pointi loc)
+void MainWindow::on_pointer_leave(const platform::pointer_event& e)
 {
-	shell::on_mouse_leave(loc);
-	tabBar_.OnMouseLeave();
+	shell::on_pointer_leave(e);
 	palette_.OnMouseLeave();
 	stylePanel_.OnMouseLeave();
+	HideTip();
 }
 
 void MainWindow::OnLeftDown(const core::pointi loc, const platform::key_state keys)
 {
+	HideTip();
 	const auto route = Route(loc);
+	// A press anywhere but on the colour picker closes it, and does nothing else.
+	if (picker_.IsOpen() && route != CaptureTarget::picker)
+	{
+		picker_.Close();
+		return;
+	}
 	if (route == CaptureTarget::view)
 	{
 		if (View* view = ActiveView()) view->OnLeftDown(LocalPoint(route, loc), keys.shift, keys.control, keys.alt);
-	}
-	else if (route == CaptureTarget::tabs)
-	{
-		tabBar_.OnLeftDown(LocalPoint(route, loc));
 	}
 	else if (route == CaptureTarget::palette)
 	{
@@ -923,6 +1112,10 @@ void MainWindow::OnLeftDown(const core::pointi loc, const platform::key_state ke
 	else if (route == CaptureTarget::style)
 	{
 		stylePanel_.OnLeftDown(LocalPoint(route, loc));
+	}
+	else if (route == CaptureTarget::picker)
+	{
+		picker_.OnLeftDown(LocalPoint(route, loc));
 	}
 }
 
@@ -933,10 +1126,6 @@ void MainWindow::OnLeftUp(const core::pointi loc, const platform::key_state keys
 	{
 		if (View* view = ActiveView()) view->OnLeftUp(LocalPoint(route, loc), keys.shift, keys.control, keys.alt);
 	}
-	else if (route == CaptureTarget::tabs)
-	{
-		tabBar_.OnLeftUp(LocalPoint(route, loc));
-	}
 	else if (route == CaptureTarget::palette)
 	{
 		palette_.OnLeftUp(LocalPoint(route, loc));
@@ -945,11 +1134,10 @@ void MainWindow::OnLeftUp(const core::pointi loc, const platform::key_state keys
 	{
 		stylePanel_.OnLeftUp(LocalPoint(route, loc));
 	}
-}
-
-void MainWindow::OnMiddleUp(const core::pointi loc)
-{
-	if (Route(loc) == CaptureTarget::tabs) tabBar_.OnMiddleUp(LocalPoint(CaptureTarget::tabs, loc));
+	else if (route == CaptureTarget::picker)
+	{
+		picker_.OnLeftUp(LocalPoint(route, loc));
+	}
 }
 
 void MainWindow::OnDoubleClick(const core::pointi loc, const platform::key_state keys)
@@ -959,19 +1147,23 @@ void MainWindow::OnDoubleClick(const core::pointi loc, const platform::key_state
 			view->OnDoubleClick(LocalPoint(CaptureTarget::view, loc), keys.shift, keys.control, keys.alt);
 }
 
-void MainWindow::on_mouse_wheel(const core::pointi loc, const int delta, const platform::key_state keys,
-                                bool& was_handled)
+bool MainWindow::on_wheel(const platform::wheel_event& e)
 {
-	if (Route(loc) == CaptureTarget::view)
-		if (View* view = ActiveView())
-		{
-			view->OnMouseWheel(LocalPoint(CaptureTarget::view, loc), delta, keys.control, keys.shift);
-			was_handled = true;
-		}
+	if (e.axis != platform::wheel_axis::vertical || Route(e.loc) != CaptureTarget::view) return false;
+	View* view = ActiveView();
+	if (!view) return false;
+	view->OnMouseWheel(LocalPoint(CaptureTarget::view, e.loc), e.delta, e.keys.control, e.keys.shift);
+	return true;
 }
 
 bool MainWindow::key(const char32_t key, const platform::key_state keys)
 {
+	// The colour picker open takes its keys first; any other key closes it.
+	if (picker_.IsOpen())
+	{
+		if (picker_.OnKey(key)) return true;
+		picker_.Close();
+	}
 	// Alt and system keys belong to Windows so close and system-menu commands survive.
 	if (keys.alt || key == platform::keys::F10) return false;
 	if (View* view = ActiveView()) return view->OnKeyDown(key, keys.shift);
@@ -995,21 +1187,17 @@ ui::focus_mode MainWindow::focus_mode() const
 
 std::vector<ui::command_ptr> MainWindow::menu(const core::pointi screen)
 {
-#ifdef _WIN32
-	if (auto* const window = NativePlatformWindow(frame()))
+	picker_.Close();
+	HideTip();
+	if (const auto client = ScreenToClient(frame(), screen))
 	{
-		const auto client = window->screen_to_client(screen);
-		const auto route = Route(client);
+		const auto route = Route(*client);
 		if (route != CaptureTarget::view) return {};
 		if (View* view = ActiveView())
 		{
-			view->OnContextMenu(LocalPoint(route, client));
-			RefreshMenuState();
+			view->OnContextMenu(LocalPoint(route, *client));
 			return BuildContextMenu();
 		}
 	}
-#else
-	(void)screen;
-#endif
 	return {};
 }

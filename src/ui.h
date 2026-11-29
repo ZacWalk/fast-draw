@@ -34,7 +34,7 @@ namespace ui
 	float ScaleF(double dpiScale, float value);
 
 	// A process-wide descriptor cache keeps the controls and labels on one font face.
-	render::font_face Font(double dpiScale, bool bold = false);
+	render::font_face Font(double dpiScale, bool bold = false, int points = 9);
 
 	inline core::color ToCoreColor(const Color colour, const std::uint8_t alpha = 255)
 	{
