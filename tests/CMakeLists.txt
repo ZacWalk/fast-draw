@@ -12,12 +12,12 @@ add_executable(fast-draw-tests
     test_reactor.cpp
 )
 
-target_link_libraries(fast-draw-tests PRIVATE fast-draw-lib libfiles::png)
+target_link_libraries(fast-draw-tests PRIVATE fast-draw-lib libdesktop::platform libfiles::png libfiles::libpng)
 
 add_test(NAME fast-draw-tests COMMAND fast-draw-tests)
 set_tests_properties(fast-draw-tests PROPERTIES LABELS "fast-draw;headless")
 
-# The app's agent session (libdesktop's docs/agent.md), driven as an agent drives it with its window out of sight, and
+# The app's agent session (docs/mcp.md and libdesktop's docs/mcp.md), driven as an agent drives it with its window out of sight, and
 # what fast-draw adds to it: the open tool, and what its commands need of a session.
 libdesktop_add_agent_test(fast-draw NAME fast-draw-agent LABELS "fast-draw;headless")
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)

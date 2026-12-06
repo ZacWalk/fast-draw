@@ -31,7 +31,7 @@ namespace
 				++added;
 			};
 			tabs_ = MakeDocumentTabs(1.0, onSelect, onClose, onNewTab);
-			window_ = std::make_unique<ui::test::fake_window>(tabs_, core::sizei{width, 34});
+			window_ = std::make_unique<ui::test::fake_window>(*tabs_, core::sizei{width, 34});
 			tabs_->tabs(std::vector<std::string>(static_cast<std::size_t>(count), "Untitled"), active);
 		}
 

@@ -5,15 +5,15 @@ project(fast-draw
     DESCRIPTION "fast-draw - a small vector drawing program"
     LANGUAGES C CXX)
 
-if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    message(FATAL_ERROR "fast-draw builds on Windows and Linux.")
+if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT APPLE)
+    message(FATAL_ERROR "fast-draw builds on Windows, Linux, and macOS.")
 endif()
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "fast-draw is 64-bit only; configure with an x64 toolchain.")
 endif()
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -22,9 +22,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # functions the source marked inline. Replaced rather than appended, which would leave both on the
 # command line and make every compile report D9025, and here, before the libraries below are
 # added, so libdesktop and libfiles' C codecs inline fully too - which is why C is enabled here.
-foreach(lang C CXX)
-    string(REPLACE "/Ob1" "/Ob2" CMAKE_${lang}_FLAGS_RELWITHDEBINFO "${CMAKE_${lang}_FLAGS_RELWITHDEBINFO}")
-endforeach()
+if(MSVC)
+    foreach(lang C CXX)
+        string(REPLACE "/Ob1" "/Ob2" CMAKE_${lang}_FLAGS_RELWITHDEBINFO "${CMAKE_${lang}_FLAGS_RELWITHDEBINFO}")
+    endforeach()
+endif()
 
 # GCC's Release is CMake's -O3. Its Debug build checks what MSVC's Debug library checks - an index
 # past the end - with libstdc++'s assertions, in the libraries below too.
@@ -49,7 +51,7 @@ set(BUILD_TESTING OFF)
 # is built in its place when there is one, so a local edit there reaches this build at once; CI and a fresh clone
 # build the pins. Both are declared for this recipe, which keeps their targets out of the default build.
 option(DD_SIBLINGS "Build a dependency from the sibling checkout its declaration names, where one exists" ON)
-include("${CMAKE_CURRENT_SOURCE_DIR}/.dd/dependencies.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dependencies.cmake")
 
 dd_dependency_arguments("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dd-dependencies.json" libdesktop libdesktop_acquisition)
 FetchContent_Declare(libdesktop ${libdesktop_acquisition} EXCLUDE_FROM_ALL)
@@ -145,7 +147,7 @@ endif()
 
 target_link_libraries(fast-draw-lib PUBLIC
     libdesktop::ui
-    libfiles::libfiles
+    libfiles::png
 )
 
 libdesktop_add_app(fast-draw

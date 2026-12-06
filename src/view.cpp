@@ -97,8 +97,7 @@ core::surface_ptr RenderDocument(const Document& document, const int dpi)
 
 // ------------------------------------------------------ creation / layout
 
-View::View(std::unique_ptr<Document> document, ui::frame_ptr frame) :
-	frame_(std::move(frame)), document_(std::move(document))
+View::View(std::unique_ptr<Document> document) : document_(std::move(document))
 {
 }
 
@@ -1093,20 +1092,20 @@ void View::OnChar(const char32_t character)
 	Invalidate();
 }
 
-bool View::OnKeyDown(const char32_t key, const bool shift)
+bool View::OnKeyDown(const platform::key key, const bool shift)
 {
 	if (DrawObj* object = Find(editing_))
 	{
-		if (key == platform::keys::ESCAPE)
+		if (key == platform::key::escape)
 		{
 			EndEditing();
 			return true;
 		}
-		if (key == platform::keys::LEFT) caret_ = PreviousCaretStop(object->text, caret_);
-		else if (key == platform::keys::RIGHT) caret_ = NextCaretStop(object->text, caret_);
-		else if (key == platform::keys::HOME) caret_ = 0;
-		else if (key == platform::keys::END) caret_ = object->text.size();
-		else if (key == platform::keys::DEL)
+		if (key == platform::key::left) caret_ = PreviousCaretStop(object->text, caret_);
+		else if (key == platform::key::right) caret_ = NextCaretStop(object->text, caret_);
+		else if (key == platform::key::home) caret_ = 0;
+		else if (key == platform::key::end) caret_ = object->text.size();
+		else if (key == platform::key::del)
 		{
 			if (caret_ < object->text.size()) object->text.erase(caret_, NextCaretStop(object->text, caret_) - caret_);
 		}
@@ -1120,32 +1119,32 @@ bool View::OnKeyDown(const char32_t key, const bool shift)
 	}
 
 	const long step = shift ? 1 : kMinorGrid;
-	if (key == platform::keys::ESCAPE)
+	if (key == platform::key::escape)
 	{
 		OnCommand(ID_CANCEL);
 		return true;
 	}
-	if (key == platform::keys::LEFT)
+	if (key == platform::key::left)
 	{
 		NudgeSelection(-step, 0);
 		return true;
 	}
-	if (key == platform::keys::RIGHT)
+	if (key == platform::key::right)
 	{
 		NudgeSelection(step, 0);
 		return true;
 	}
-	if (key == platform::keys::UP)
+	if (key == platform::key::up)
 	{
 		NudgeSelection(0, step);
 		return true;
 	}
-	if (key == platform::keys::DOWN)
+	if (key == platform::key::down)
 	{
 		NudgeSelection(0, -step);
 		return true;
 	}
-	if (key == platform::keys::F2 && selection_.size() == 1)
+	if (key == platform::key::f2 && selection_.size() == 1)
 	{
 		BeginEditing(selection_.front());
 		return true;
@@ -1179,7 +1178,7 @@ bool View::OnCommand(int id)
 	{
 		switch (id)
 		{
-		case ID_EDIT_CLEAR: OnKeyDown(platform::keys::DEL, false); return true;
+		case ID_EDIT_CLEAR: OnKeyDown(platform::key::del, false); return true;
 		case ID_EDIT_CUT:
 		case ID_EDIT_PASTE:
 		case ID_EDIT_DUPLICATE:

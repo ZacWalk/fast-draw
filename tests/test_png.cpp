@@ -59,11 +59,6 @@ namespace
 		return result;
 	}
 
-	std::filesystem::path TempImage(const char* name)
-	{
-		return std::filesystem::temp_directory_path() / name;
-	}
-
 	// A BGRA surface of one colour, 0xAARRGGBB.
 	core::surface_ptr Surface(int width, int height, std::uint32_t colour)
 	{
@@ -95,7 +90,7 @@ TEST(PngRoundTripPreservesPixels)
 	surface->set_pixel(2, 1, 0xFF00FF00); // green
 	surface->set_pixel(7, 3, 0xFF0000FF); // blue
 
-	const auto path = TempImage("fast-draw-test.png");
+	const auto path = testing::TempPath(".png");
 	WritePng(surface, path);
 
 	// The file must start with the PNG signature.
@@ -111,8 +106,6 @@ TEST(PngRoundTripPreservesPixels)
 	CHECK_EQ(image.At(2, 1), 0xFF00FF00u);
 	CHECK_EQ(image.At(7, 3), 0xFF0000FFu);
 	CHECK_EQ(image.At(4, 2), 0xFF102030u);
-
-	std::filesystem::remove(path);
 }
 
 TEST(PngRoundTripPreservesAlpha)
@@ -120,14 +113,12 @@ TEST(PngRoundTripPreservesAlpha)
 	const auto surface = Surface(4, 1, 0x00000000);
 	surface->set_pixel(0, 0, 0x80FF8040);
 
-	const auto path = TempImage("fast-draw-test-alpha.png");
+	const auto path = testing::TempPath(".png");
 	WritePng(surface, path);
 
 	const DecodedImage image = DecodePng(path);
 	CHECK_EQ(image.At(0, 0), 0x80FF8040u);
 	CHECK_EQ(image.At(1, 0), 0x00000000u);
-
-	std::filesystem::remove(path);
 }
 
 TEST(LibfilesPngBoundaryAcceptsSurfaceBgra)
@@ -203,10 +194,9 @@ TEST(AnExportedPageHoldsTheDrawing)
 	CHECK_EQ(page->width(), 1100u);
 	CHECK_EQ(page->height(), 850u);
 
-	const auto path = TempImage("fast-draw-test-export.png");
+	const auto path = testing::TempPath(".png");
 	WritePng(page, path);
 	const DecodedImage image = DecodePng(path);
-	std::filesystem::remove(path);
 
 	CHECK_EQ(image.At(5, 5), 0xFFFFFFFFu);           // paper
 	CHECK(Near(image.At(250, 200), 0xFFC02020u, 1)); // the solid fill
@@ -221,21 +211,22 @@ TEST(AnExportedPageHoldsTheDrawing)
 
 TEST(ExportingNothingFails)
 {
-	CHECK_THROWS(WritePng(nullptr, TempImage("fast-draw-test-empty.png")), FileError);
-	CHECK_THROWS(WritePng(std::make_shared<core::surface>(), TempImage("fast-draw-test-empty.png")), FileError);
+	const auto path = testing::TempPath(".png");
+	CHECK_THROWS(WritePng(nullptr, path), FileError);
+	CHECK_THROWS(WritePng(std::make_shared<core::surface>(), path), FileError);
 }
 
 TEST(ExportingToAnUnavailableFileFails)
 {
 	const auto surface = Surface(2, 2, 0xFF000000);
-	const auto path = std::filesystem::temp_directory_path() / "fast-draw-directory-that-does-not-exist" / "image.png";
+	const auto path = PathFromUtf8(
+		testing::g_temps.folder().combine("missing-directory").combine_file("image.png").str());
 	CHECK_THROWS(WritePng(surface, path), FileError);
 }
 
 TEST(AtomicPngWriteReportsSharedWriterFailures)
 {
 	const auto surface = Surface(2, 2, 0xFF000000);
-	const auto path = TempImage("fast-draw-atomic-failure.png");
 	const platform::atomic_file_test_failure failures[] = {
 		platform::atomic_file_test_failure::open,
 		platform::atomic_file_test_failure::write,
@@ -245,9 +236,9 @@ TEST(AtomicPngWriteReportsSharedWriterFailures)
 
 	for (const auto failure : failures)
 	{
+		const auto path = testing::TempPath(".png");
 		platform::test_set_atomic_file_failure(failure);
 		CHECK_THROWS(WritePng(surface, path), FileError);
 		platform::test_set_atomic_file_failure(platform::atomic_file_test_failure::none);
-		std::filesystem::remove(path);
 	}
 }

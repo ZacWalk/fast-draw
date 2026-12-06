@@ -69,6 +69,52 @@ def main():
 
                 code = session.close()
                 check(code == 0, f"the end of input ends the session (exit code {code})")
+
+            # Write-enabled session: create a diagram, add/update/delete shapes, save .fdr, export .png.
+            with Session(sys.argv[2], allow="write,capture", timeout=60) as session:
+                info = session.server.get("serverInfo", {})
+                check(info.get("name") == "fast-draw", f"serverInfo names fast-draw ({info.get('name')})")
+                help_shapes = session.call("help", {"topic": "shapes"}, check=True)
+                check("hexagon" in help_shapes["content"][0]["text"], "help shapes topic lists shape kinds")
+
+                session.call("drawing_new", {"width": 1000, "height": 600, "paper_colour": "#fafafa"}, check=True)
+                added = session.call("shape_add", {
+                    "shapes": [
+                        {"shape": "roundRect", "x": -200, "y": 0, "width": 160, "height": 80, "text": "Client",
+                         "fill": "#dce9fb", "line": "#1f4b7a"},
+                        {"shape": "cylinder", "x": 200, "y": 0, "width": 140, "height": 90, "text": "DB",
+                         "fill": "#e8f5e9"},
+                        {"shape": "arrow", "x1": -115, "y1": 0, "x2": 125, "y2": 0, "text": "SQL"},
+                    ]
+                }, check=True)["structuredContent"]
+                ids = added.get("ids", [])
+                check(len(ids) == 3 and added.get("shape_count") == 3, f"shape_add creates batch of 3 shapes ({ids})")
+
+                insp = session.call("drawing_inspect", {}, check=True)["structuredContent"]
+                check(insp.get("page_width") == 1000 and len(insp.get("shapes", [])) == 3,
+                      "drawing_inspect returns page size and full shape geometry")
+
+                session.call("shape_update", {"id": ids[0], "dx": 20, "text": "Web Client", "fill": "#fff3cd"},
+                             check=True)
+                insp2 = session.call("drawing_inspect", {}, check=True)["structuredContent"]
+                first = next(s for s in insp2["shapes"] if s["id"] == ids[0])
+                check(first["text"] == "Web Client" and first["style"]["fill"] == "#fff3cd",
+                      "shape_update updates label, position and style")
+
+                out_fdr = os.path.join(root, "created.fdr")
+                out_png = os.path.join(root, "created.png")
+                session.call("drawing_save", {"path": out_fdr}, check=True)
+                session.call("drawing_export", {"path": out_png}, check=True)
+                check(os.path.exists(out_fdr) and os.path.getsize(out_fdr) > 50, "drawing_save writes .fdr file")
+                with open(out_png, "rb") as pf:
+                    check(pf.read(8) == b"\x89PNG\r\n\x1a\n", "drawing_export writes valid PNG")
+
+                session.call("shape_update", {"id": ids[2], "delete": True}, check=True)
+                insp3 = session.call("drawing_inspect", {}, check=True)["structuredContent"]
+                check(insp3.get("shape_count") == 2, "shape_update delete removes shape")
+
+                code2 = session.close()
+                check(code2 == 0, f"write session ends cleanly (exit code {code2})")
         except (McpError, ToolError, OSError) as e:
             check(False, f"the session ran: {e}")
 

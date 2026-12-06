@@ -29,6 +29,7 @@ void WritePng(const core::const_surface_ptr& surface, const std::filesystem::pat
 	// A page the software renderer drew is top-down bgra8, which libfiles writes as an RGBA PNG.
 	if (surface->format() != core::pixel_format::bgra8) throw FileError("the image is not a BGRA surface");
 
+	static_assert(std::to_underlying(core::pixel_format::bgra8) == std::to_underlying(libfiles::pixel_format::bgra8));
 	const auto encoded = EncodePng(core::view_as<libfiles::image_view>(surface->view()));
 	if (!encoded) throw FileError("PNG encode failed: " + std::string(encoded.message()));
 	if (encoded->data.empty()) throw FileError("PNG encoder returned no data");

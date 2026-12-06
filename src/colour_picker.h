@@ -34,7 +34,7 @@ public:
 	void OnLeftUp(Point point);
 	// The arrows move between the colours, Enter or Space picks one and Escape
 	// closes the grid: true for a key it used.
-	bool OnKey(char32_t key);
+	bool OnKey(platform::key key);
 	// Picks the colour at index, as a click on it does.
 	void Pick(int index);
 

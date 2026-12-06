@@ -41,13 +41,14 @@ public:
 	std::vector<ui::command_ptr> make_menus() override;
 	ui::element_ptr make_content() override;
 	bool start(std::string_view command_line) override;
-	bool key(char32_t key, platform::key_state keys) override;
+	bool key(platform::key key, platform::key_state keys) override;
 
-	// The agent mode (libdesktop's docs/agent.md): a tool that opens a drawing by
-	// its path, as no session can answer File > Open's picker, what each command
-	// needs of the session, the sidebar's tools and controls and the colour
-	// picker's swatches by name, and the drawing the window shows.
+	// The agent mode (docs/mcp.md and libdesktop's docs/mcp.md): opening, creating,
+	// inspecting, editing, saving and exporting drawings, plus command tiers and
+	// sidebar targets.
 	bool parse_command_line(std::string_view command_line) override;
+	core::mcp::server_info agent_info() override;
+	std::vector<std::pair<std::string, std::string>> agent_help() override;
 	std::vector<ui::agent_command> agent_commands() override;
 	void agent_targets(ui::agent_walk& walk) override;
 	std::string agent_view(core::json::writer& json, size_t listed) override;
@@ -60,9 +61,7 @@ public:
 	void final_exit() override;
 
 	// ui::frame_host input that the content's controller does not receive.
-	void on_window_destroy() override;
-	void on_pointer_leave(const platform::pointer_event& /*e*/) override;
-	bool on_wheel(const platform::wheel_event& /*e*/) override;
+	bool on_event(const ui::frame_event& e) override;
 	std::vector<ui::command_ptr> menu(core::pointi loc) override;
 
 private:
@@ -97,6 +96,8 @@ private:
 	// read leaves no tab of its own, and report says why.
 	bool OpenPath(const core::file_path& file, const Document::ErrorHandler& report);
 	void AddAgentTools();
+	void AddDocumentAgentTools();
+	void AddShapeAgentTools();
 	void OnCommand(int id);
 	bool OnClose();
 	void ShowContextMenu(Point point);
@@ -147,5 +148,5 @@ private:
 };
 
 // Document actions are kept as small app-level policies around platform dialogs.
-bool SaveDocument(View& view, bool forceSaveAs, const ui::frame_ptr& frame);
-bool PromptToSave(View& view, const ui::frame_ptr& frame);
+bool SaveDocument(View& view, bool forceSaveAs);
+bool PromptToSave(View& view);

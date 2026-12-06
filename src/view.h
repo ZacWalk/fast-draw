@@ -34,7 +34,7 @@ struct Tool
 class View
 {
 public:
-	explicit View(std::unique_ptr<Document> document, ui::frame_ptr frame = {});
+	explicit View(std::unique_ptr<Document> document);
 	~View();
 
 	View(const View&) = delete;
@@ -82,7 +82,7 @@ public:
 	void OnMouseMove(Point point, bool shift, bool control, bool alt);
 	void OnDoubleClick(Point point, bool shift, bool control, bool alt);
 	void OnMouseWheel(Point point, int delta, bool control, bool shift);
-	bool OnKeyDown(char32_t key, bool shift);
+	bool OnKeyDown(platform::key key, bool shift);
 	void OnChar(char32_t character);
 	void OnTimer(unsigned int id);
 	bool IsEditing() const { return editing_ != ObjectId::None; }
@@ -156,7 +156,6 @@ private:
 	void Changed();
 	void SetCursor(platform::cursor cursor) const;
 
-	ui::frame_ptr frame_;
 	std::unique_ptr<Document> document_;
 
 	Size viewport_{};

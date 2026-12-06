@@ -1,7 +1,11 @@
 // A very small assertion harness: no external test framework needed.
 #pragma once
 
+#include "libdesktop/platform/test_support.h"
+#include "utf8.h"
+
 #include <cstdio>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,6 +16,12 @@ namespace testing
 	inline int g_checks = 0;
 	inline int g_failures = 0;
 	inline const char* g_currentTest = "";
+	inline platform::test::temp_files g_temps;
+
+	inline std::filesystem::path TempPath(const std::string_view extension)
+	{
+		return PathFromUtf8(g_temps.next_path(extension).str());
+	}
 
 	inline void ReportFailure(const char* file, int line, std::string_view message)
 	{

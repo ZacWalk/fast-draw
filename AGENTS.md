@@ -7,27 +7,24 @@ and building.
 
 ## Build and verify
 
-**`.\dd.ps1 test --label fast-draw` is the gate** on Windows (`headless` runs
-the same tests). It builds both configurations and runs the `fast-draw-tests`
+**`.\dd.ps1 test -L fast-draw` is the gate** on Windows (`-L headless` runs
+the same tests; `./dd test` on Linux/macOS). It builds both configurations and runs the `fast-draw-tests`
 CTest target, which uses the small harness in `tests/test_framework.h`, and the
 agent tests: `fast-draw-agent`, libdesktop's smoke test of the app's agent
 session, and `fast-draw-agent-open`, which drives the `open` tool and checks
 what the commands ask of a session and the sidebar's names
-(`tests/agent_open.py`). dd builds no GUI application on Linux, where the gate
-is the `linux-debug` and `linux-release` presets through `cmake --preset`,
-`cmake --build --preset` and `ctest --preset <preset> -L fast-draw`; there the
-label adds `fast-draw-offscreen`, the app run over SDL's offscreen driver and
-ended with SIGTERM.
+(`tests/agent_open.py`). On Linux, `dd` builds and tests the `linux-debug` and
+`linux-release` presets as well (or run `cmake --preset`, `cmake --build --preset`
+and `ctest --preset <preset> -L fast-draw`); there the label adds
+`fast-draw-offscreen`, the app run over SDL's offscreen driver and ended with
+SIGTERM.
 
 - Everything except `src/main.cpp` builds into the `fast-draw-lib` static
   library, which both the app and the tests link; add new sources there.
-- `dd.ps1` and `.dd/` are vendored [dd](https://github.com/ZacWalk/dd) without
-  local changes, with hashes in [docs/dd-upstream.json](docs/dd-upstream.json).
-  App settings are in `dd.psd1`. libdesktop and libfiles are pinned in
+- `dd.ps1` (Windows) and `./dd` (Linux/macOS) are thin local wrappers over
+  `CMakePresets.json`. libdesktop and libfiles are pinned in
   `cmake/dd-dependencies.json`; sibling `..\libdesktop` and `..\libfiles`
-  checkouts replace the pins. dd documents its
-  [two modes](https://github.com/ZacWalk/dd/blob/main/docs/mcp.md#two-modes)
-  and [command set](https://github.com/ZacWalk/dd/blob/main/docs/cli.md#commands).
+  checkouts replace the pins.
 
 ## Conventions
 
@@ -46,15 +43,17 @@ ended with SIGTERM.
   (`MainWindow::UpdateCommand`), asked for as a menu shows it, a key runs it or
   an agent reads it, never on every change: Paste's reads the clipboard.
 - The agent mode is libdesktop's
-  ([docs/agent.md](https://github.com/ZacWalk/libdesktop/blob/main/docs/agent.md)):
-  every argument but its switches is a drawing to open. `MainWindow` adds the
-  `open` tool, since a session cannot answer File > Open's picker, says in
-  `agent_commands` what each command needs - saving, export and printing
-  `write`, as do Cut and Copy, and Exit is refused - lists the sidebar's tools
-  and controls and the colour picker's swatches as buttons (`agent_targets`),
-  and describes the drawing in `agent_view`. A save prompt nobody answers, as
-  none is in a session, saves nothing and keeps the document open, and Print
-  shows no printer dialog there, as libdesktop shows no picker.
+  ([docs/mcp.md](docs/mcp.md) and
+  [libdesktop's docs/mcp.md](https://github.com/ZacWalk/libdesktop/blob/main/docs/mcp.md)):
+  every argument but its switches is a drawing to open. `MainWindow` adds
+  `open`, `drawing_new`, `drawing_inspect`, `shape_add`, `shape_update`,
+  `drawing_save` and `drawing_export`, says in `agent_commands` what each
+  command needs - saving, export and printing `write`, as do Cut and Copy, and
+  Exit is refused - lists the sidebar's tools and controls and the colour
+  picker's swatches as buttons (`agent_targets`), and describes the drawing in
+  `agent_view`. A save prompt nobody answers, as none is in a session, saves
+  nothing and keeps the document open, and Print shows no printer dialog there,
+  as libdesktop shows no picker.
 - Everything is drawn with the window's `render::draw_context`: each closed
   contour of a shape is a polygon with its fill, linear gradient and border,
   arrow heads are filled polygons, and text goes through the context. Curves

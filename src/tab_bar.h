@@ -8,7 +8,7 @@
 
 #include "ui.h"
 
-#include "libdesktop/ui/controls.h"
+#include "libdesktop/ui/tab_view.h"
 
 #include <functional>
 

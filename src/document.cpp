@@ -65,8 +65,7 @@ ObjectId Document::Add(DrawObj object)
 Document::ObjectList::iterator Document::Locate(ObjectId id)
 {
 	if (id == ObjectId::None) return objects_.end();
-	return std::find_if(objects_.begin(), objects_.end(),
-	                    [id](const DrawObj& candidate) { return candidate.id == id; });
+	return std::ranges::find_if(objects_, [id](const DrawObj& candidate) { return candidate.id == id; });
 }
 
 DrawObj* Document::Find(ObjectId id)

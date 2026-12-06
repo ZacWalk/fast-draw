@@ -3,7 +3,7 @@
 #include "libdesktop/core.h"
 #include "libdesktop/platform.h"
 
-#include <memory>
+#include <utility>
 #include <vector>
 
 int main(int argc, char* argv[])
@@ -16,6 +16,6 @@ int main(int argc, char* argv[])
 	for (int i = 1; i < argc; ++i)
 		if (argv[i] && *argv[i] && !agent.read(argv[i])) paths.emplace_back(argv[i]);
 
-	auto app = std::make_shared<MainWindow>(std::move(paths));
+	MainWindow app(std::move(paths));
 	return platform::run(app, argc, argv);
 }

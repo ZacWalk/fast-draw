@@ -2,8 +2,8 @@
 
 [![Build](https://github.com/ZacWalk/fast-draw/actions/workflows/build.yml/badge.svg)](https://github.com/ZacWalk/fast-draw/actions/workflows/build.yml)
 
-A small, fast vector drawing program for Windows and Linux, aimed at system
-architecture diagrams and quick sketches. A C++20 application on
+A small, fast vector drawing program for Windows, Linux and macOS, aimed at system
+architecture diagrams and quick sketches. A C++23 application on
 [libdesktop](https://github.com/ZacWalk/libdesktop): shapes are drawn as
 libdesktop polygons, filled, bordered and shaded; the document tabs are
 libdesktop's tab strip, and the sidebar, shape palette and colour controls are
@@ -27,27 +27,26 @@ app-owned drawing through the same draw context.
 - **Files** — documents are readable JSON (`.fdr`), such as
   [docs/order-platform.fdr](docs/order-platform.fdr), the drawing above. Export
   to PNG, or print on Windows.
-- **Agent mode** — `fast-draw -mcp` serves its window, out of sight, to an
-  agent or a test over MCP, as every libdesktop application does
-  ([libdesktop's agent mode](https://github.com/ZacWalk/libdesktop/blob/main/docs/agent.md)),
-  naming the sidebar's tools and controls, with a tool of its own, `open`,
-  which opens a drawing by its path.
+- **MCP server** — `fast-draw -mcp` serves its window, out of sight, over MCP
+  ([docs/mcp.md](docs/mcp.md) and
+  [libdesktop's docs/mcp.md](https://github.com/ZacWalk/libdesktop/blob/main/docs/mcp.md)):
+  agents can open, create, inspect, add/update/delete shapes, save `.fdr` files
+  and export PNGs directly.
 
 ## Building
 
 ### Windows
 
-Requires Windows x64 and Visual Studio with the Desktop C++ workload. The
-vendored [dd](https://github.com/ZacWalk/dd) runtime locates Visual Studio and
-uses the CMake and Ninja that ship with it. libdesktop and
+Requires Windows x64 and Visual Studio with the Desktop C++ workload. `dd.ps1`
+locates Visual Studio and uses the CMake and Ninja that ship with it. libdesktop and
 [libfiles](https://github.com/ZacWalk/libfiles) are fetched at the revisions
 pinned in `cmake\dd-dependencies.json`, or taken from sibling `..\libdesktop`
 and `..\libfiles` checkouts; libfiles builds only the PNG codec fast-draw needs.
 
 ```powershell
-.\dd.ps1 build                   # both configurations
-.\dd.ps1 test --label headless   # the gate, in both; --label fast-draw runs the same tests
-.\dd.ps1 run                     # build Release, then wait for the app to exit
+.\dd.ps1 build              # both configurations
+.\dd.ps1 test -L headless   # the gate, in both; -L fast-draw runs the same tests
+.\dd.ps1 run                # build Release, then wait for the app to exit
 ```
 
 The gate runs the unit suite and, with the window out of sight,
@@ -55,27 +54,25 @@ The gate runs the unit suite and, with the window out of sight,
 `fast-draw-agent-open` (`tests/agent_open.py`): the `open` tool, what the
 commands ask of a session and the sidebar's names. Each prints its counts.
 `ctest --preset x64-debug -L headless -V --no-tests=error` reruns it without
-building (`x64-release` for Release); an unfiltered `.\dd.ps1 test` also opens
-and closes the app's window.
+building (`x64-release` for Release).
 
-### Linux
+### Linux and macOS
 
-Requires x64 Linux with GCC 13 or later, CMake 3.24 or later and Ninja, and the
-development packages libdesktop's Linux backend builds against: libcurl,
-libjpeg-turbo, libmtp, Pango, fontconfig and FreeType, and the X11, Wayland and
-audio headers SDL3 is built from source with ([libdesktop's platform
-documentation](https://github.com/ZacWalk/libdesktop/blob/main/docs/platform.md#using-it)).
-libdesktop and libfiles come as on Windows. dd builds no GUI application on
-Linux, so CMake's presets do:
+Linux (x64, GCC 13+, CMake 3.24+, Ninja and the development packages libdesktop's
+Linux backend builds against: libcurl, libjpeg-turbo, Pango, fontconfig, FreeType,
+and SDL3's X11, Wayland and audio headers — see [libdesktop's platform
+documentation](https://github.com/ZacWalk/libdesktop/blob/main/docs/platform.md#using-it))
+and macOS (Xcode Command Line Tools, CMake and Ninja) build with `./dd` or
+CMake's presets (`linux-debug`, `linux-release`, `macos-debug`, `macos-release`):
 
 ```sh
-cmake --preset linux-debug                   # linux-release for Release, at -O3
+cmake --preset linux-debug                   # or linux-release / macos-debug / macos-release
 cmake --build --preset linux-debug
-ctest --preset linux-debug -L fast-draw      # the suite, then the app offscreen
+ctest --preset linux-debug -L fast-draw      # unit and agent tests, plus Linux offscreen shutdown
 ./build/linux-debug/fast-draw
 ```
 
-The label adds `fast-draw-offscreen`, the app run for three seconds over SDL's
+On Linux the label adds `fast-draw-offscreen`, the app run over SDL's
 offscreen video driver, with folders of its own for what it saves, then ended
 with SIGTERM as a desktop session ends a program: it must quit cleanly. The
 agent tests run over the same driver. Under WSL, a checkout on a Windows drive
@@ -83,17 +80,17 @@ builds faster from a tree on the Linux file system: configure with
 `-B ~/.cache/fast-draw/linux-debug`, then use `cmake --build` and
 `ctest --test-dir` on that directory.
 
-Linux has no printing in libdesktop, so Print is not offered there. An X11
+Print is available only on Windows. An X11
 window shows the icon in `src/res/app-icon.bmp`; Wayland takes an application's
 icon from its desktop launcher, and fast-draw installs none.
 
 ### Icon
 
 `python tools\generate_icon.py` regenerates `src\res\fast-draw.ico`, in nine
-desktop sizes, and `src\res\app-icon.bmp`, the 128-pixel bitmap Linux embeds,
-from the pen-and-diagram vectors, with Python 3.9+'s standard library and the
-vendored `tools\iconlib.py`. `--check` verifies them, and
-`--output tmp\icon-128.png --size 128` writes another size.
+desktop sizes, `src\res\app-icon.icns` (macOS), and `src\res\app-icon.bmp`, the
+128-pixel bitmap Linux embeds, from the pen-and-diagram vectors, with Python
+3.9+'s standard library and the vendored `tools\iconlib.py`. `--check` verifies
+them, and `--output tmp\icon-128.png --size 128` writes another size.
 
 ## Credits
 
@@ -102,7 +99,8 @@ MFC application by Tao Zhu and Jian Zhu.
 
 ## Documentation
 
-[AGENTS.md](AGENTS.md) — conventions for contributors and coding agents.
+- [docs/mcp.md](docs/mcp.md) — registering and driving fast-draw as an MCP server.
+- [AGENTS.md](AGENTS.md) — conventions for contributors and coding agents.
 
 ## License
 

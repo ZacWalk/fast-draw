@@ -126,8 +126,8 @@ TEST(AFilledShapeIsOnePolygonWithItsBorder)
 	CHECK_EQ(polygon.points.size(), std::size_t(4));
 	CHECK(Near(polygon.points[0], {100.0, 50.0}));
 	CHECK(Near(polygon.points[2], {300.0, 150.0}));
-	CHECK(polygon.style.fill.kind == render::paint_kind::solid);
-	CHECK(polygon.style.fill.color == ui::ToCoreColor(style.fill));
+	CHECK(polygon.style.fill.is_solid());
+	CHECK(polygon.style.fill.solid_color() == ui::ToCoreColor(style.fill));
 	CHECK(polygon.style.border == ui::ToCoreColor(style.line));
 	CHECK_EQ(polygon.style.border_width, 2.0);
 	CHECK(polygon.style.smooth);
@@ -145,20 +145,28 @@ TEST(AGradientFillReachesThePolygonAsALinearPaint)
 	if (!down.polygons.empty())
 	{
 		const render::paint& paint = down.polygons.front().style.fill;
-		CHECK(paint.kind == render::paint_kind::linear);
-		CHECK(paint.color == ui::ToCoreColor(style.fill));
-		CHECK(paint.end_color == ui::ToCoreColor(style.fillEnd));
-		CHECK(Near(paint.start, {100.0, 50.0}));
-		CHECK(Near(paint.end, {100.0, 150.0}));
+		const auto* linear = std::get_if<render::linear_gradient>(&paint.value);
+		CHECK(linear != nullptr);
+		if (linear)
+		{
+			CHECK(linear->start_color == ui::ToCoreColor(style.fill));
+			CHECK(linear->end_color == ui::ToCoreColor(style.fillEnd));
+			CHECK(Near(linear->start, {100.0, 50.0}));
+			CHECK(Near(linear->end, {100.0, 150.0}));
+		}
 	}
 
 	style.gradientDirection = GradientDirection::Right;
 	const auto right = Drawn(Box(style));
 	if (!right.polygons.empty())
 	{
-		const render::paint& paint = right.polygons.front().style.fill;
-		CHECK(Near(paint.start, {100.0, 50.0}));
-		CHECK(Near(paint.end, {300.0, 50.0}));
+		const auto* linear = std::get_if<render::linear_gradient>(&right.polygons.front().style.fill.value);
+		CHECK(linear != nullptr);
+		if (linear)
+		{
+			CHECK(Near(linear->start, {100.0, 50.0}));
+			CHECK(Near(linear->end, {300.0, 50.0}));
+		}
 	}
 }
 
@@ -210,13 +218,13 @@ TEST(AnArrowIsARoundEndedLineWithAFilledHead)
 	CHECK(Near(static_cast<int>(std::lround(reach.right)), 301, 0));
 	CHECK(Near(static_cast<int>(std::lround(reach.top)), 99, 0));
 	CHECK(Near(static_cast<int>(std::lround(reach.bottom)), 101, 0));
-	CHECK(line.style.fill.color == ui::ToCoreColor(style.line));
+	CHECK(line.style.fill.solid_color() == ui::ToCoreColor(style.line));
 	CHECK(!line.style.has_border());
 
 	const auto& head = dc.polygons.back();
 	CHECK_EQ(head.points.size(), std::size_t(3));
 	CHECK(Near(head.points.front(), {300.0, 100.0}));
-	CHECK(head.style.fill.color == ui::ToCoreColor(style.line));
+	CHECK(head.style.fill.solid_color() == ui::ToCoreColor(style.line));
 	CHECK(!head.style.has_border());
 
 	style.startArrow = true;
@@ -250,9 +258,9 @@ TEST(CurvesAndCompoundShapesAreDrawnContourByContour)
 	CHECK_EQ(actor.polygons.size(), std::size_t(5));
 	if (actor.polygons.size() == 5)
 	{
-		CHECK(actor.polygons.front().style.fill.color == ui::ToCoreColor(style.fill));
+		CHECK(actor.polygons.front().style.fill.solid_color() == ui::ToCoreColor(style.fill));
 		for (std::size_t i = 1; i < actor.polygons.size(); ++i)
-			CHECK(actor.polygons[i].style.fill.color == ui::ToCoreColor(style.line));
+			CHECK(actor.polygons[i].style.fill.solid_color() == ui::ToCoreColor(style.line));
 	}
 }
 

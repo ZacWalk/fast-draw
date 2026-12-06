@@ -170,25 +170,25 @@ void ColourPicker::OnLeftUp(const Point point)
 	if (index >= 0 && index == pressed) Pick(index);
 }
 
-bool ColourPicker::OnKey(const char32_t key)
+bool ColourPicker::OnKey(const platform::key key)
 {
 	if (!open_) return false;
-	if (key == platform::keys::ESCAPE)
+	if (key == platform::key::escape)
 	{
 		Close();
 		return true;
 	}
-	if (key == platform::keys::RETURN || key == platform::keys::SPACE)
+	if (key == platform::key::enter || key == platform::key::space)
 	{
 		if (hot_ >= 0) Pick(hot_);
 		return true;
 	}
 
 	int step = 0;
-	if (key == platform::keys::LEFT) step = -1;
-	else if (key == platform::keys::RIGHT) step = 1;
-	else if (key == platform::keys::UP) step = -kColumns;
-	else if (key == platform::keys::DOWN) step = kColumns;
+	if (key == platform::key::left) step = -1;
+	else if (key == platform::key::right) step = 1;
+	else if (key == platform::key::up) step = -kColumns;
+	else if (key == platform::key::down) step = kColumns;
 	if (step == 0) return false;
 
 	if (hot_ < 0) SetHot(0);

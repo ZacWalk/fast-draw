@@ -5,7 +5,6 @@
 #include "json_io.h"
 #include "utf8.h"
 
-#include <filesystem>
 #include <limits>
 
 TEST(ParsingSkipsAByteOrderMark)
@@ -95,15 +94,13 @@ TEST(ASavedDocumentKeepsItsLayout)
 	std::string expected;
 	for (const char* line : lines) expected.append(line).append("\n");
 
-	const auto path = std::filesystem::temp_directory_path() / "fast-draw-test-layout.fdr";
+	const auto path = testing::TempPath(".fdr");
 	Document document;
 	DrawObj object(ShapeKind::Rectangle, Rect(-50, 25, 50, -25), Style{});
 	object.text = L"Box";
 	document.Add(std::move(object));
 	CHECK(document.Save(path));
 	CHECK_EQ(ReadFileText(path), expected);
-
-	std::filesystem::remove(path);
 }
 
 TEST(Utf8RoundTrip)

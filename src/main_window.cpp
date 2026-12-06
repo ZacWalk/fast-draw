@@ -51,32 +51,27 @@ class MainWindow::Pointer final : public ui::controller
 	MainWindow& owner_;
 
 public:
-	Pointer(ui::element_host_ptr host, const core::recti bounds, MainWindow& owner) :
-		controller(std::move(host), bounds), owner_(owner)
+	Pointer(ui::element_host& host, const core::recti bounds, MainWindow& owner) :
+		controller(host, bounds), owner_(owner)
 	{
 	}
 
 	platform::cursor cursor() const override { return owner_.cursor_; }
 
-	void on_pointer_move(const platform::pointer_event& e) override { owner_.OnMouseMove(e.loc); }
-
-	void on_pointer_down(const platform::pointer_event& e) override
+	bool on_event(const ui::controller_event& event) override
 	{
-		if (e.button != platform::pointer_button::left) return;
-		controller::on_pointer_down(e);
-		owner_.OnLeftDown(e.loc, e.keys);
-	}
-
-	void on_pointer_up(const platform::pointer_event& e) override
-	{
-		if (e.button != platform::pointer_button::left) return;
-		owner_.OnLeftUp(e.loc, e.keys);
-	}
-
-	void on_double_click(const platform::pointer_event& e) override
-	{
-		if (e.button != platform::pointer_button::left) return;
-		owner_.OnDoubleClick(e.loc, e.keys);
+		return ui::dispatch(event, [this](const ui::pointer_move_event& e) { owner_.OnMouseMove(e.loc); },
+		                    [this](const ui::pointer_down_event& e)
+		{
+			if (e.button == platform::pointer_button::left) owner_.OnLeftDown(e.loc, e.keys);
+		},
+		                    [this](const ui::pointer_up_event& e)
+		{
+			if (e.button == platform::pointer_button::left) owner_.OnLeftUp(e.loc, e.keys);
+		}, [this](const ui::double_click_event& e)
+		{
+			if (e.button == platform::pointer_button::left) owner_.OnDoubleClick(e.loc, e.keys);
+		});
 	}
 };
 
@@ -104,21 +99,21 @@ public:
 		render_children(dc, element_offset);
 	}
 
-	void visit_children(const std::function<void(const ui::element_ptr&)>& visit) const override
+	void visit_children(core::function_ref<void(ui::element&)> visit) const override
 	{
-		if (owner_.tabs_) visit(owner_.tabs_);
+		if (owner_.tabs_) visit(*owner_.tabs_);
 	}
 
-	ui::controller_ptr controller_from_location(const ui::element_host_ptr& host, const core::pointi loc,
+	ui::controller_ptr controller_from_location(ui::element_host& host, const core::pointi loc,
 	                                            const core::pointi element_offset, ui::hit_test_context&) override
 	{
 		const core::recti area = bounds.offset(element_offset);
 		if (!area.contains(loc)) return nullptr;
-		return std::make_shared<Pointer>(host, area, owner_);
+		return std::make_unique<Pointer>(host, area, owner_);
 	}
 };
 
-bool SaveDocument(View& view, const bool forceSaveAs, const ui::frame_ptr& frame)
+bool SaveDocument(View& view, const bool forceSaveAs)
 {
 	view.FinishEditing();
 	Document& document = view.Doc();
@@ -134,7 +129,7 @@ bool SaveDocument(View& view, const bool forceSaveAs, const ui::frame_ptr& frame
 
 	const std::filesystem::path path = NativePath(selected);
 	const Document::ErrorHandler report =
-		[frame](std::wstring_view action, const std::filesystem::path& failed, std::string_view detail)
+		[](std::wstring_view action, const std::filesystem::path& failed, std::string_view detail)
 	{
 		const std::wstring message = ErrorMessage(action, failed, detail);
 		platform::message_box(nullptr, core::utf16_to_utf8(message), "fast-draw",
@@ -143,7 +138,7 @@ bool SaveDocument(View& view, const bool forceSaveAs, const ui::frame_ptr& frame
 	return document.Save(path, report);
 }
 
-bool PromptToSave(View& view, const ui::frame_ptr& frame)
+bool PromptToSave(View& view)
 {
 	view.FinishEditing();
 	if (!view.Doc().IsModified()) return true;
@@ -156,7 +151,7 @@ bool PromptToSave(View& view, const ui::frame_ptr& frame)
 	if (answer == platform::message_box_result::no) return true;
 	// A box nobody answered - an agent session shows none - saves nothing and keeps the document.
 	if (answer != platform::message_box_result::yes) return false;
-	return SaveDocument(view, false, frame);
+	return SaveDocument(view, false);
 }
 
 MainWindow::MainWindow(std::vector<core::file_path> startupPaths) :
@@ -175,18 +170,18 @@ View* MainWindow::ActiveView() const
 
 ui::element_ptr MainWindow::make_content()
 {
-	return std::make_shared<Content>(*this);
+	return std::make_unique<Content>(*this);
 }
 
 void MainWindow::Invalidate(const core::recti part)
 {
-	frame()->invalidate(part.is_empty() ? contentBounds_ : part.offset(contentBounds_.left, contentBounds_.top));
+	frame().invalidate(part.is_empty() ? contentBounds_ : part.offset(contentBounds_.left, contentBounds_.top));
 }
 
 void MainWindow::SetCursor(const platform::cursor cursor)
 {
 	cursor_ = cursor;
-	frame()->set_cursor(cursor);
+	frame().set_cursor(cursor);
 }
 
 // The frame holds the pointer from a press to its release; this only says which
@@ -267,7 +262,7 @@ void MainWindow::ConfigureControls()
 
 View* MainWindow::NewDocument()
 {
-	auto view = std::make_unique<View>(std::make_unique<Document>(), frame());
+	auto view = std::make_unique<View>(std::make_unique<Document>());
 	view->onChanged = [this]
 	{
 		RefreshChrome();
@@ -308,7 +303,7 @@ void MainWindow::ActivateTab(const int index)
 	// A colour asked for in one tab is not given to another.
 	picker_.Close();
 	activeIndex_ = index;
-	frame()->focus();
+	frame().focus();
 	RefreshChrome();
 	Invalidate();
 }
@@ -317,7 +312,7 @@ void MainWindow::CloseTab(const int index)
 {
 	if (index < 0 || index >= static_cast<int>(views_.size())) return;
 	View* view = views_[static_cast<std::size_t>(index)].get();
-	if (!PromptToSave(*view, frame())) return;
+	if (!PromptToSave(*view)) return;
 
 	const int active = activeIndex_;
 	views_.erase(views_.begin() + index);
@@ -361,11 +356,11 @@ void MainWindow::RefreshChrome()
 		stylePanel_.SetStyle(view->EffectiveStyle(), !view->Selection().empty());
 		palette_.SetActive(view->CurrentTool());
 		const std::wstring wideTitle = view->Doc().Title();
-		window()->title(core::utf16_to_utf8(wideTitle) + " - fast-draw");
+		window().title(core::utf16_to_utf8(wideTitle) + " - fast-draw");
 	}
 	else
 	{
-		window()->title("fast-draw");
+		window().title("fast-draw");
 	}
 }
 
@@ -487,10 +482,10 @@ void MainWindow::OnCommand(const int id)
 	case ID_FILE_OPEN: OpenDocument(); return;
 	case ID_FILE_CLOSE: CloseTab(activeIndex_); return;
 	case ID_FILE_SAVE:
-		if (view) SaveDocument(*view, false, frame());
+		if (view) SaveDocument(*view, false);
 		return;
 	case ID_FILE_SAVE_AS:
-		if (view) SaveDocument(*view, true, frame());
+		if (view) SaveDocument(*view, true);
 		return;
 	case ID_FILE_PRINT:
 		if (view) PrintDocument(*view);
@@ -508,7 +503,7 @@ void MainWindow::OnCommand(const int id)
 			                      {platform::message_box_buttons::ok, platform::message_box_icon::warning});
 		return;
 	}
-	case ID_APP_EXIT: window()->close(); return;
+	case ID_APP_EXIT: window().close(); return;
 	case ID_APP_ABOUT:
 		platform::message_box(nullptr, "fast-draw 2.0\n\nA small vector drawing program.", "About fast-draw",
 		                      {platform::message_box_buttons::ok, platform::message_box_icon::info});
@@ -518,7 +513,7 @@ void MainWindow::OnCommand(const int id)
 	case ID_VIEW_SIDEBAR:
 		picker_.Close();
 		sidebarVisible_ = !sidebarVisible_;
-		frame()->layout();
+		frame().layout();
 		return;
 	default: break;
 	}
@@ -531,7 +526,7 @@ void MainWindow::OnCommand(const int id)
 
 std::vector<ui::command_ptr> MainWindow::make_menus()
 {
-	const auto accelerator = [](const char32_t key, const uint32_t state)
+	const auto accelerator = [](const platform::key key, const uint32_t state)
 	{
 		return std::vector<platform::keyboard_accelerator_t>{{key, state}};
 	};
@@ -572,26 +567,26 @@ std::vector<ui::command_ptr> MainWindow::make_menus()
 		return command;
 	};
 
-	const uint32_t ctrl = platform::keyboard_accelerator_t::control;
+	const uint32_t ctrl = platform::keyboard_accelerator_t::primary;
 	const uint32_t shift = platform::keyboard_accelerator_t::shift;
-	const auto ctrlKey = [&](const char32_t key)
+	const auto ctrlKey = [&](const platform::key key)
 	{
 		return accelerator(key, ctrl);
 	};
-	const auto ctrlShiftKey = [&](const char32_t key)
+	const auto ctrlShiftKey = [&](const platform::key key)
 	{
 		return accelerator(key, ctrl | shift);
 	};
 
 	// Printing is Windows' printer dialog: where the platform cannot print, Print and Ctrl+P are left out.
-	auto print = leaf("file_print", "&Print...", ID_FILE_PRINT, ctrlKey(U'P'));
+	auto print = leaf("file_print", "&Print...", ID_FILE_PRINT, ctrlKey(platform::key::p));
 	print->visible = platform::can_print();
 
 	std::vector<ui::command_ptr> file{
-		leaf("file_new", "&New", ID_FILE_NEW, ctrlKey(U'N')),
-		leaf("file_open", "&Open...", ID_FILE_OPEN, ctrlKey(U'O')),
-		leaf("file_close", "&Close", ID_FILE_CLOSE, ctrlKey(U'W')),
-		leaf("file_save", "&Save", ID_FILE_SAVE, ctrlKey(U'S')),
+		leaf("file_new", "&New", ID_FILE_NEW, ctrlKey(platform::key::n)),
+		leaf("file_open", "&Open...", ID_FILE_OPEN, ctrlKey(platform::key::o)),
+		leaf("file_close", "&Close", ID_FILE_CLOSE, ctrlKey(platform::key::w)),
+		leaf("file_save", "&Save", ID_FILE_SAVE, ctrlKey(platform::key::s)),
 		leaf("file_save_as", "Save &As...", ID_FILE_SAVE_AS),
 		leaf("file_export_as_png", "&Export as PNG...", ID_FILE_EXPORT_PNG),
 		separator(),
@@ -601,17 +596,17 @@ std::vector<ui::command_ptr> MainWindow::make_menus()
 	};
 
 	std::vector<ui::command_ptr> edit{
-		leaf("edit_undo", "&Undo", ID_EDIT_UNDO, ctrlKey(U'Z')),
-		leaf("edit_redo", "&Redo", ID_EDIT_REDO, {{U'Y', ctrl}, {U'Z', ctrl | shift}}),
+		leaf("edit_undo", "&Undo", ID_EDIT_UNDO, ctrlKey(platform::key::z)),
+		leaf("edit_redo", "&Redo", ID_EDIT_REDO, {{platform::key::y, ctrl}, {platform::key::z, ctrl | shift}}),
 		separator(),
-		leaf("edit_cut", "Cu&t", ID_EDIT_CUT, ctrlKey(U'X')),
-		leaf("edit_copy", "&Copy", ID_EDIT_COPY, ctrlKey(U'C')),
-		leaf("edit_paste", "&Paste", ID_EDIT_PASTE, ctrlKey(U'V')),
-		leaf("edit_delete", "&Delete", ID_EDIT_CLEAR, accelerator(platform::keys::DEL, 0)),
+		leaf("edit_cut", "Cu&t", ID_EDIT_CUT, ctrlKey(platform::key::x)),
+		leaf("edit_copy", "&Copy", ID_EDIT_COPY, ctrlKey(platform::key::c)),
+		leaf("edit_paste", "&Paste", ID_EDIT_PASTE, ctrlKey(platform::key::v)),
+		leaf("edit_delete", "&Delete", ID_EDIT_CLEAR, accelerator(platform::key::del, 0)),
 		separator(),
-		leaf("edit_duplicate", "Dupl&icate", ID_EDIT_DUPLICATE, ctrlKey(U'D')),
-		leaf("edit_select_all", "Select &All", ID_EDIT_SELECT_ALL, ctrlKey(U'A')),
-		leaf("edit_edit_label", "Edit &Label", ID_EDIT_TEXT, accelerator(platform::keys::F2, 0)),
+		leaf("edit_duplicate", "Dupl&icate", ID_EDIT_DUPLICATE, ctrlKey(platform::key::d)),
+		leaf("edit_select_all", "Select &All", ID_EDIT_SELECT_ALL, ctrlKey(platform::key::a)),
+		leaf("edit_edit_label", "Edit &Label", ID_EDIT_TEXT, accelerator(platform::key::f2, 0)),
 	};
 
 	std::vector<ui::command_ptr> pages{
@@ -625,11 +620,11 @@ std::vector<ui::command_ptr> MainWindow::make_menus()
 	};
 	std::vector<ui::command_ptr> view{
 		leaf("view_zoom_in", "Zoom &In", ID_VIEW_ZOOM_IN,
-	         {{platform::keys::OEM_PLUS, ctrl}, {platform::keys::ADD, ctrl}}),
+	         {{platform::key::equal, ctrl}, {platform::key::numpad_add, ctrl}}),
 		leaf("view_zoom_out", "Zoom &Out", ID_VIEW_ZOOM_OUT,
-	         {{platform::keys::OEM_MINUS, ctrl}, {platform::keys::SUBTRACT, ctrl}}),
-		leaf("view_actual_size", "&Actual Size", ID_VIEW_ZOOM_ACTUAL, ctrlKey(U'0')),
-		leaf("view_fit_page", "&Fit Page", ID_VIEW_ZOOM_FIT, ctrlKey(U'9')),
+	         {{platform::key::minus, ctrl}, {platform::key::numpad_subtract, ctrl}}),
+		leaf("view_actual_size", "&Actual Size", ID_VIEW_ZOOM_ACTUAL, ctrlKey(platform::key::d0)),
+		leaf("view_fit_page", "&Fit Page", ID_VIEW_ZOOM_FIT, ctrlKey(platform::key::d9)),
 		separator(),
 		leaf("view_grid", "&Grid", ID_VIEW_GRID),
 		leaf("view_snap_to_grid", "S&nap to Grid", ID_VIEW_SNAP),
@@ -654,8 +649,8 @@ std::vector<ui::command_ptr> MainWindow::make_menus()
 	};
 	// File > Close closes the tab, so the Window menu only moves between them.
 	std::vector<ui::command_ptr> window{
-		leaf("window_next_tab", "&Next Tab", ID_WINDOW_NEXT_TAB, ctrlKey(platform::keys::TAB)),
-		leaf("window_previous_tab", "&Previous Tab", ID_WINDOW_PREV_TAB, ctrlShiftKey(platform::keys::TAB)),
+		leaf("window_next_tab", "&Next Tab", ID_WINDOW_NEXT_TAB, ctrlKey(platform::key::tab)),
+		leaf("window_previous_tab", "&Previous Tab", ID_WINDOW_PREV_TAB, ctrlShiftKey(platform::key::tab)),
 	};
 	std::vector<ui::command_ptr> help{leaf("help_about_fast_draw", "&About fast-draw...", ID_APP_ABOUT)};
 
@@ -699,13 +694,13 @@ void MainWindow::PickColour(const Color initial, const Rect anchor, std::functio
 std::vector<ui::command_ptr> MainWindow::BuildContextMenu() const
 {
 	std::vector<ui::command_ptr> items;
-	const uint32_t ctrl = platform::keyboard_accelerator_t::control;
+	const uint32_t ctrl = platform::keyboard_accelerator_t::primary;
 	const auto add = [this, &items](std::string text, const int id, const platform::keyboard_accelerator_t key = {})
 	{
 		auto command = std::make_shared<ui::command>();
 		command->text = std::move(text);
 		// The keys the menu bar's command takes: shown here, not bound twice.
-		if (key.key != 0) command->accelerator_text = platform::format_keyboard_accelerator({key});
+		if (key.key != platform::key::none) command->accelerator_text = platform::format_keyboard_accelerator({key});
 		command->invoke = [this, id]
 		{
 			const_cast<MainWindow*>(this)->OnCommand(id);
@@ -713,13 +708,13 @@ std::vector<ui::command_ptr> MainWindow::BuildContextMenu() const
 		UpdateCommand(*command, id);
 		items.push_back(std::move(command));
 	};
-	add("Cu&t", ID_EDIT_CUT, {U'X', ctrl});
-	add("&Copy", ID_EDIT_COPY, {U'C', ctrl});
-	add("&Paste", ID_EDIT_PASTE, {U'V', ctrl});
+	add("Cu&t", ID_EDIT_CUT, {platform::key::x, ctrl});
+	add("&Copy", ID_EDIT_COPY, {platform::key::c, ctrl});
+	add("&Paste", ID_EDIT_PASTE, {platform::key::v, ctrl});
 	items.emplace_back();
-	add("Dupl&icate", ID_EDIT_DUPLICATE, {U'D', ctrl});
-	add("&Delete", ID_EDIT_CLEAR, {platform::keys::DEL, 0});
-	add("Edit &Label", ID_EDIT_TEXT, {platform::keys::F2, 0});
+	add("Dupl&icate", ID_EDIT_DUPLICATE, {platform::key::d, ctrl});
+	add("&Delete", ID_EDIT_CLEAR, {platform::key::del, 0});
+	add("Edit &Label", ID_EDIT_TEXT, {platform::key::f2, 0});
 	items.emplace_back();
 	add("Bring to &Front", ID_OBJECT_FRONT);
 	add("Send to &Back", ID_OBJECT_BACK);
@@ -729,13 +724,13 @@ std::vector<ui::command_ptr> MainWindow::BuildContextMenu() const
 void MainWindow::ShowContextMenu(const Point point)
 {
 	const core::recti anchor{point.x, point.y, point.x + 1, point.y + 1};
-	frame()->track_menu(anchor, BuildContextMenu());
+	frame().track_menu(anchor, BuildContextMenu());
 }
 
 bool MainWindow::OnClose()
 {
 	for (const auto& view : views_)
-		if (!PromptToSave(*view, frame())) return false;
+		if (!PromptToSave(*view)) return false;
 	return true;
 }
 
@@ -746,18 +741,6 @@ void MainWindow::ReportDocumentError(const std::wstring_view action, const std::
 	platform::message_box(nullptr, core::utf16_to_utf8(message), "fast-draw",
 	                      {platform::message_box_buttons::ok, platform::message_box_icon::warning});
 }
-
-namespace
-{
-
-	// Where a point on the screen falls in the frame's client area.
-	std::optional<core::pointi> ScreenToClient(const ui::frame_ptr& frame, const core::pointi screen)
-	{
-		if (!frame) return std::nullopt;
-		return frame->screen_to_client(screen);
-	}
-
-} // namespace
 
 bool MainWindow::start(const std::string_view)
 {
@@ -786,7 +769,7 @@ bool MainWindow::start(const std::string_view)
 
 	platform::set_frame_delay(std::chrono::milliseconds(500));
 	RefreshChrome();
-	frame()->focus();
+	frame().focus();
 	return true;
 }
 
@@ -797,44 +780,579 @@ bool MainWindow::parse_command_line(const std::string_view command_line)
 	return console;
 }
 
+core::mcp::server_info MainWindow::agent_info()
+{
+	return {.name = "fast-draw",
+	        .version = "1.0.0",
+	        .instructions =
+	            "fast-draw is a vector diagram and flowchart editor (.fdr JSON files, PNG export). Use open to open "
+	            "an existing .fdr drawing, drawing_new to create a blank tab, drawing_inspect to read all shapes with "
+	            "their ids, coordinates and styles, shape_add to add one or many shapes/arrows in a single undoable "
+	            "step, shape_update to move/resize/relabel/restyle/reorder or delete a shape by id, drawing_save to "
+	            "save .fdr and drawing_export to render a clean PNG. Call help topic shapes for the 16 shape kinds "
+	            "and coordinate system."};
+}
+
+std::vector<std::pair<std::string, std::string>> MainWindow::agent_help()
+{
+	return {
+		{"overview",
+	     "Diagramming in fast-draw over MCP:\n"
+	     "- open opens a .fdr file in a new tab; drawing_new creates a blank drawing tab.\n"
+	     "- drawing_inspect lists every shape's numeric id, shape kind, document bounds, label text, style and "
+	     "selection state, plus page size and paper colour.\n"
+	     "- shape_add adds one shape or an array of shapes/lines/arrows in one undoable edit (requires write).\n"
+	     "- shape_update moves, resizes, relabels, restyles, changes z-order, or deletes a shape by id (requires write).\n"
+	     "- drawing_save writes the active drawing as .fdr; drawing_export writes a PNG (both require write).\n"
+	     "- command_run runs edit_undo, edit_redo, edit_select_all, view_zoom_in/out/reset, etc.; screenshot "
+	     "captures the window."},
+		{"shapes",
+	     "Shape kinds (16 total):\n"
+	     "  Closed: rectangle, roundRect, ellipse, diamond, triangle, hexagon, parallelogram, chevron, cylinder,\n"
+	     "          component, document, note, cloud, actor\n"
+	     "  Linear: line, arrow\n"
+	     "Document coordinates are in 0.01-inch units with origin (0, 0) at the page centre and Y pointing UP\n"
+	     "(default landscape page is 1100 x 850: X in -550..550, Y in -425..425).\n"
+	     "For closed shapes pass centre (x, y) with width and height, or explicit left/top/right/bottom (top > bottom).\n"
+	     "For line/arrow pass x1/y1/x2/y2 (or left/top/right/bottom). Colours use '#rrggbb' or 'none'."},
+	};
+}
+
+namespace
+{
+	bool read_shape_bounds(const core::mcp::value& obj, const bool linear, Rect& out, std::string& why)
+	{
+		const auto num = [&obj](const char* key) -> std::optional<long>
+		{
+			const auto it = obj.FindMember(key);
+			if (it == obj.MemberEnd() || !it->value.IsNumber()) return std::nullopt;
+			return static_cast<long>(std::lround(it->value.GetDouble()));
+		};
+		if (num("left") && num("top") && num("right") && num("bottom"))
+		{
+			out = {*num("left"), *num("top"), *num("right"), *num("bottom")};
+			return true;
+		}
+		if (num("x1") && num("y1") && num("x2") && num("y2"))
+		{
+			out = {*num("x1"), *num("y1"), *num("x2"), *num("y2")};
+			return true;
+		}
+		if (num("x") && num("y") && num("width") && num("height"))
+		{
+			const long cx = *num("x");
+			const long cy = *num("y");
+			const long hw = std::max<long>(1, *num("width") / 2);
+			const long hh = std::max<long>(1, *num("height") / 2);
+			out = {cx - hw, cy + hh, cx + hw, cy - hh};
+			return true;
+		}
+		why = linear ? "provide x1/y1/x2/y2 or left/top/right/bottom for a line or arrow"
+		             : "provide x/y/width/height or left/top/right/bottom for a shape";
+		return false;
+	}
+
+	void apply_style_fields(const core::mcp::value& obj, Style& style)
+	{
+		const auto str = [&obj](const char* key) -> std::optional<std::string_view>
+		{
+			const auto it = obj.FindMember(key);
+			if (it == obj.MemberEnd() || !it->value.IsString()) return std::nullopt;
+			return std::string_view(it->value.GetString(), it->value.GetStringLength());
+		};
+		const auto num = [&obj](const char* key) -> std::optional<int>
+		{
+			const auto it = obj.FindMember(key);
+			if (it == obj.MemberEnd() || !it->value.IsNumber()) return std::nullopt;
+			return static_cast<int>(std::lround(it->value.GetDouble()));
+		};
+		const auto flag = [&obj](const char* key) -> std::optional<bool>
+		{
+			const auto it = obj.FindMember(key);
+			if (it == obj.MemberEnd() || !it->value.IsBool()) return std::nullopt;
+			return it->value.GetBool();
+		};
+		if (const auto fill = str("fill"))
+		{
+			if (core::icmp(*fill, "none") == 0) style.hasFill = false;
+			else
+			{
+				style.hasFill = true;
+				style.fill = ColourFromHex(*fill, style.fill);
+			}
+		}
+		if (const auto fill_end = str("fill_end"))
+		{
+			if (core::icmp(*fill_end, "none") == 0) style.gradient = false;
+			else
+			{
+				style.gradient = true;
+				style.fillEnd = ColourFromHex(*fill_end, style.fillEnd);
+			}
+		}
+		if (const auto dir = str("gradient_direction"))
+			style.gradientDirection = core::icmp(*dir, "right") == 0 ? GradientDirection::Right
+			                                                         : GradientDirection::Down;
+		if (const auto line = str("line"))
+		{
+			if (core::icmp(*line, "none") == 0) style.hasLine = false;
+			else
+			{
+				style.hasLine = true;
+				style.line = ColourFromHex(*line, style.line);
+			}
+		}
+		if (const auto lw = num("line_width")) style.lineWidth = std::clamp(*lw, 1, 50);
+		if (const auto sa = flag("start_arrow")) style.startArrow = *sa;
+		if (const auto ea = flag("end_arrow")) style.endArrow = *ea;
+		if (const auto tc = str("text_colour")) style.textColour = ColourFromHex(*tc, style.textColour);
+		if (const auto fs = num("font_size")) style.fontSize = std::clamp(*fs, 6, 72);
+	}
+}
+
+void MainWindow::AddDocumentAgentTools()
+{
+	{
+		core::mcp::tool tool;
+		tool.name = "open";
+		tool.title = "Open a drawing";
+		tool.description =
+			"Opens a fast-draw drawing (.fdr) by its full path in a new tab, as File > Open does, and "
+			"answers with the drawing the window then shows: its shapes, their labels and the selection.";
+		tool.input_schema =
+			R"json({"type":"object","properties":{"path":{"type":"string","description":"The drawing's full path"}},"required":["path"],"additionalProperties":false})json";
+		tool.annotations.read_only = true;
+		tool.handler = [this](const core::mcp::call_ptr& call)
+		{
+			const auto path = call->text("path");
+			if (path.empty())
+			{
+				call->finish(core::mcp::tool_result::error("Say which drawing to open: its full path"));
+				return;
+			}
+			if (agent()->refused_while_modal(call)) return;
+
+			std::string why;
+			const Document::ErrorHandler report =
+				[&why](std::wstring_view, const std::filesystem::path&, const std::string_view detail)
+			{
+				why = detail;
+			};
+			if (!OpenPath(core::file_path(path), report))
+			{
+				call->finish(core::mcp::tool_result::error(std::format("Could not open {}: {}", path, why)));
+				return;
+			}
+
+			core::json::writer json;
+			json.object();
+			auto text = agent_view(json, 20);
+			json.end_object();
+			call->finish(core::mcp::structured_result(std::move(text), json.str()));
+		};
+		agent()->add(std::move(tool), ui::agent_tier::read, true);
+	}
+
+	{
+		core::mcp::tool tool;
+		tool.name = "drawing_new";
+		tool.title = "Create a new drawing tab";
+		tool.description =
+			"Opens a new blank fast-draw drawing tab with optional page width/height (in 0.01-inch units, default "
+			"1100 x 850) and paper_colour ('#rrggbb', default '#ffffff').";
+		tool.input_schema =
+			R"json({"type":"object","properties":{"width":{"type":"integer","minimum":100,"maximum":10000,"description":"Page width in 0.01-inch units (default 1100)"},"height":{"type":"integer","minimum":100,"maximum":10000,"description":"Page height in 0.01-inch units (default 850)"},"paper_colour":{"type":"string","description":"Page background colour as #rrggbb (default #ffffff)"}},"additionalProperties":false})json";
+		tool.handler = [this](const core::mcp::call_ptr& call)
+		{
+			if (agent()->refused_while_modal(call)) return;
+			View* view = NewDocument();
+			if (!view) return call->finish(core::mcp::tool_result::error("Could not create a new drawing."));
+			Document& doc = view->Doc();
+			if (call->has("width") || call->has("height"))
+			{
+				const auto cur = doc.PageSize();
+				doc.SetPageSize({static_cast<long>(call->number("width").value_or(cur.cx)),
+				                 static_cast<long>(call->number("height").value_or(cur.cy))});
+				doc.SetModified(false);
+			}
+			if (const auto paper = call->text("paper_colour"); !paper.empty())
+			{
+				doc.SetPaperColour(ColourFromHex(paper, doc.PaperColour()));
+				doc.SetModified(false);
+			}
+			RefreshChrome();
+			Invalidate();
+
+			core::json::writer json;
+			json.object();
+			auto text = agent_view(json, 20);
+			json.end_object();
+			call->finish(core::mcp::structured_result(std::move(text), json.str()));
+		};
+		agent()->add(std::move(tool), ui::agent_tier::read, true);
+	}
+
+	{
+		core::mcp::tool tool;
+		tool.name = "drawing_save";
+		tool.title = "Save the active drawing";
+		tool.description =
+			"Saves the active fast-draw drawing (.fdr JSON) to path (or its current path when omitted) without a "
+			"file picker.";
+		tool.input_schema =
+			R"json({"type":"object","properties":{"path":{"type":"string","description":"Full path to save the .fdr file to (optional if the drawing already has a path)"}},"additionalProperties":false})json";
+		tool.annotations.destructive = true;
+		tool.handler = [this](const core::mcp::call_ptr& call)
+		{
+			if (agent()->refused_while_modal(call)) return;
+			View* view = ActiveView();
+			if (!view) return call->finish(core::mcp::tool_result::error("No drawing is open."));
+			view->FinishEditing();
+
+			Document& doc = view->Doc();
+			const auto given = call->text("path");
+			const std::filesystem::path target = given.empty() ? doc.Path() : PathFromUtf8(given);
+			if (target.empty())
+				return call->finish(core::mcp::tool_result::error("Drawing is untitled: pass path to save to."));
+
+			std::string why;
+			const Document::ErrorHandler report =
+				[&why](std::wstring_view, const std::filesystem::path&, const std::string_view detail)
+			{
+				why = detail;
+			};
+			if (!doc.Save(target, report))
+			{
+				return call->finish(
+					core::mcp::tool_result::error(std::format("Could not save {}: {}", PathToUtf8(target), why)));
+			}
+			RefreshChrome();
+
+			const auto saved_path = PathToUtf8(target);
+			core::json::writer json;
+			json.object()
+				.text("path", saved_path)
+				.integer("shape_count", static_cast<int64_t>(doc.Objects().size()))
+				.end_object();
+			call->finish(core::mcp::structured_result(std::format("Saved {}", saved_path), json.str()));
+		};
+		agent()->add(std::move(tool), ui::agent_tier::write, true);
+	}
+
+	{
+		core::mcp::tool tool;
+		tool.name = "drawing_export";
+		tool.title = "Export the active drawing as PNG";
+		tool.description =
+			"Renders the active drawing to a PNG file at path through fast-draw's vector renderer without a file "
+			"picker.";
+		tool.input_schema =
+			R"json({"type":"object","properties":{"path":{"type":"string","minLength":1,"description":"Full path of the output .png file"}},"required":["path"],"additionalProperties":false})json";
+		tool.annotations.destructive = true;
+		tool.handler = [this](const core::mcp::call_ptr& call)
+		{
+			if (agent()->refused_while_modal(call)) return;
+			View* view = ActiveView();
+			if (!view) return call->finish(core::mcp::tool_result::error("No drawing is open."));
+			view->FinishEditing();
+
+			const auto given = call->text("path");
+			const auto target = PathFromUtf8(given);
+			if (!view->ExportPng(target))
+			{
+				return call->finish(core::mcp::tool_result::error(std::format("Could not export PNG to {}", given)));
+			}
+
+			core::json::writer json;
+			json.object()
+				.text("path", given)
+				.integer("shape_count", static_cast<int64_t>(view->Doc().Objects().size()))
+				.end_object();
+			call->finish(core::mcp::structured_result(std::format("Exported {}", given), json.str()));
+		};
+		agent()->add(std::move(tool), ui::agent_tier::write, true);
+	}
+}
+
+void MainWindow::AddShapeAgentTools()
+{
+	{
+		core::mcp::tool tool;
+		tool.name = "drawing_inspect";
+		tool.title = "Inspect all shapes and page properties";
+		tool.description =
+			"Returns the active drawing's page size, paper colour, path, modified state, and every shape's numeric "
+			"id, kind, document bounds (left, top, right, bottom in 0.01-inch units, origin at centre, Y up), text "
+			"label, selection state and full style.";
+		tool.input_schema = R"json({"type":"object","additionalProperties":false})json";
+		tool.annotations.read_only = true;
+		tool.annotations.idempotent = true;
+		tool.handler = [this](const core::mcp::call_ptr& call)
+		{
+			const View* view = ActiveView();
+			if (!view) return call->finish(core::mcp::tool_result::error("No drawing is open."));
+			const Document& doc = view->Doc();
+			const auto& sel = view->Selection();
+			const auto is_selected = [&sel](const ObjectId id)
+			{
+				return std::ranges::find(sel, id) != sel.end();
+			};
+
+			core::json::writer json;
+			json.object()
+				.text("title", core::utf16_to_utf8(doc.Title()))
+				.boolean("modified", doc.IsModified())
+				.integer("page_width", doc.PageSize().cx)
+				.integer("page_height", doc.PageSize().cy)
+				.text("paper_colour", ColourToHex(doc.PaperColour()))
+				.integer("shape_count", static_cast<int64_t>(doc.Objects().size()));
+			if (doc.HasPath()) json.text("path", PathToUtf8(doc.Path()));
+
+			std::string text = std::format("{} ({}x{}, {} shapes):", core::utf16_to_utf8(doc.Title()),
+			                               doc.PageSize().cx, doc.PageSize().cy, doc.Objects().size());
+			json.key("shapes").array();
+			for (const DrawObj& obj : doc.Objects())
+			{
+				const auto id_num = static_cast<int64_t>(obj.id);
+				const auto label = Utf8Encode(obj.text);
+				const auto kind = ShapeKindName(obj.kind);
+				json.object()
+					.integer("id", id_num)
+					.text("shape", kind)
+					.integer("left", obj.position.left)
+					.integer("top", obj.position.top)
+					.integer("right", obj.position.right)
+					.integer("bottom", obj.position.bottom)
+					.text("text", label)
+					.boolean("selected", is_selected(obj.id))
+					.key("style")
+					.object()
+					.boolean("has_fill", obj.style.hasFill)
+					.text("fill", ColourToHex(obj.style.fill))
+					.boolean("gradient", obj.style.gradient)
+					.text("fill_end", ColourToHex(obj.style.fillEnd))
+					.text("gradient_direction",
+				          obj.style.gradientDirection == GradientDirection::Right ? "right" : "down")
+					.boolean("has_line", obj.style.hasLine)
+					.text("line", ColourToHex(obj.style.line))
+					.integer("line_width", obj.style.lineWidth)
+					.boolean("start_arrow", obj.style.startArrow)
+					.boolean("end_arrow", obj.style.endArrow)
+					.text("text_colour", ColourToHex(obj.style.textColour))
+					.integer("font_size", obj.style.fontSize)
+					.end_object()
+					.end_object();
+				text += std::format("\n  #{} {} [{},{},{},{}]{}", id_num, kind, obj.position.left, obj.position.top,
+				                    obj.position.right, obj.position.bottom, label.empty() ? "" : " \"" + label + "\"");
+			}
+			json.end_array().end_object();
+			call->finish(core::mcp::structured_result(std::move(text), json.str()));
+		};
+		agent()->add(std::move(tool), ui::agent_tier::read, true);
+	}
+
+	{
+		core::mcp::tool tool;
+		tool.name = "shape_add";
+		tool.title = "Add shapes or arrows to the drawing";
+		tool.description =
+			"Adds one or more shapes, lines or arrows to the active drawing in a single undoable edit. Pass an array "
+			"of shape specs in shapes (or single-shape fields directly). Coordinates are 0.01-inch document units "
+			"(origin at page centre, Y up): use x/y/width/height for closed shapes, x1/y1/x2/y2 for lines/arrows, "
+			"or left/top/right/bottom for either. Returns the created shape ids.";
+		tool.input_schema =
+			R"json({"type":"object","properties":{"shapes":{"type":"array","minItems":1,"maxItems":200,"items":{"type":"object","properties":{"shape":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"x1":{"type":"number"},"y1":{"type":"number"},"x2":{"type":"number"},"y2":{"type":"number"},"left":{"type":"number"},"top":{"type":"number"},"right":{"type":"number"},"bottom":{"type":"number"},"text":{"type":"string"},"fill":{"type":"string"},"fill_end":{"type":"string"},"gradient_direction":{"type":"string","enum":["down","right"]},"line":{"type":"string"},"line_width":{"type":"integer"},"start_arrow":{"type":"boolean"},"end_arrow":{"type":"boolean"},"text_colour":{"type":"string"},"font_size":{"type":"integer"}},"required":["shape"],"additionalProperties":false}},"shape":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"x1":{"type":"number"},"y1":{"type":"number"},"x2":{"type":"number"},"y2":{"type":"number"},"left":{"type":"number"},"top":{"type":"number"},"right":{"type":"number"},"bottom":{"type":"number"},"text":{"type":"string"},"fill":{"type":"string"},"fill_end":{"type":"string"},"gradient_direction":{"type":"string","enum":["down","right"]},"line":{"type":"string"},"line_width":{"type":"integer"},"start_arrow":{"type":"boolean"},"end_arrow":{"type":"boolean"},"text_colour":{"type":"string"},"font_size":{"type":"integer"}},"additionalProperties":false})json";
+		tool.handler = [this](const core::mcp::call_ptr& call)
+		{
+			if (agent()->refused_while_modal(call)) return;
+			View* view = ActiveView();
+			if (!view) return call->finish(core::mcp::tool_result::error("No drawing is open."));
+
+			const auto& args = call->arguments();
+			std::vector<const core::mcp::value*> specs;
+			if (const auto it = args.FindMember("shapes"); it != args.MemberEnd() && it->value.IsArray())
+			{
+				for (const auto& item : it->value.GetArray()) specs.push_back(&item);
+			}
+			else if (args.HasMember("shape"))
+			{
+				specs.push_back(&args);
+			}
+			else
+			{
+				return call->finish(
+					core::mcp::tool_result::error("Pass a shapes array or a single shape specification."));
+			}
+
+			std::vector<DrawObj> built;
+			built.reserve(specs.size());
+			const Style defaults = view->EffectiveStyle();
+
+			for (size_t i = 0; i < specs.size(); ++i)
+			{
+				const auto& spec = *specs[i];
+				const auto kind_it = spec.FindMember("shape");
+				if (kind_it == spec.MemberEnd() || !kind_it->value.IsString())
+				{
+					return call->finish(
+						core::mcp::tool_result::error(std::format("shapes[{}] is missing 'shape'.", i)));
+				}
+				const std::string_view kind_name(kind_it->value.GetString(), kind_it->value.GetStringLength());
+				const ShapeKind kind = ShapeKindFromName(kind_name, ShapeKind::Rectangle);
+				if (core::icmp(ShapeKindName(kind), kind_name) != 0)
+				{
+					return call->finish(core::mcp::tool_result::error(
+						std::format("Unknown shape '{}'; call help topic shapes for valid kinds.", kind_name)));
+				}
+
+				Rect bounds{};
+				std::string why;
+				if (!read_shape_bounds(spec, IsLinear(kind), bounds, why))
+				{
+					return call->finish(
+						core::mcp::tool_result::error(std::format("shapes[{}] ({}): {}", i, kind_name, why)));
+				}
+
+				Style st = defaults;
+				if (kind == ShapeKind::Arrow) st.endArrow = true;
+				else if (kind == ShapeKind::Line)
+				{
+					st.startArrow = false;
+					st.endArrow = false;
+				}
+				apply_style_fields(spec, st);
+
+				DrawObj obj(kind, bounds, st);
+				if (const auto t_it = spec.FindMember("text"); t_it != spec.MemberEnd() && t_it->value.IsString())
+					obj.text = Utf8Decode(std::string_view(t_it->value.GetString(), t_it->value.GetStringLength()));
+				built.push_back(std::move(obj));
+			}
+
+			view->FinishEditing();
+			Document& doc = view->Doc();
+			std::vector<int64_t> ids;
+			ids.reserve(built.size());
+			doc.BeginChange();
+			for (auto& obj : built) ids.push_back(static_cast<int64_t>(doc.Add(std::move(obj))));
+			doc.CommitChange();
+			RefreshChrome();
+			Invalidate();
+
+			core::json::writer json;
+			json.object().key("ids").array();
+			for (const auto id : ids) json.integer(id);
+			json.end_array().integer("shape_count", static_cast<int64_t>(doc.Objects().size())).end_object();
+			call->finish(core::mcp::structured_result(std::format("Added {} shape{} ({} total).", ids.size(),
+			                                                      ids.size() == 1 ? "" : "s", doc.Objects().size()),
+			                                          json.str()));
+		};
+		agent()->add(std::move(tool), ui::agent_tier::write, true);
+	}
+
+	{
+		core::mcp::tool tool;
+		tool.name = "shape_update";
+		tool.title = "Modify or delete a shape";
+		tool.description =
+			"Updates an existing shape by id inside an undoable edit: translate by dx/dy, set new bounds "
+			"(x/y/width/height, x1/y1/x2/y2, or left/top/right/bottom), change shape kind, text, style, z_order "
+			"(front/back/forward/backward), or delete=true.";
+		tool.input_schema =
+			R"json({"type":"object","properties":{"id":{"type":"integer","minimum":1,"description":"Shape id from drawing_inspect or shape_add"},"delete":{"type":"boolean","description":"Remove the shape"},"shape":{"type":"string"},"dx":{"type":"number"},"dy":{"type":"number"},"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"x1":{"type":"number"},"y1":{"type":"number"},"x2":{"type":"number"},"y2":{"type":"number"},"left":{"type":"number"},"top":{"type":"number"},"right":{"type":"number"},"bottom":{"type":"number"},"text":{"type":"string"},"fill":{"type":"string"},"fill_end":{"type":"string"},"gradient_direction":{"type":"string","enum":["down","right"]},"line":{"type":"string"},"line_width":{"type":"integer"},"start_arrow":{"type":"boolean"},"end_arrow":{"type":"boolean"},"text_colour":{"type":"string"},"font_size":{"type":"integer"},"z_order":{"type":"string","enum":["front","back","forward","backward"]}},"required":["id"],"additionalProperties":false})json";
+		tool.annotations.destructive = true;
+		tool.handler = [this](const core::mcp::call_ptr& call)
+		{
+			if (agent()->refused_while_modal(call)) return;
+			View* view = ActiveView();
+			if (!view) return call->finish(core::mcp::tool_result::error("No drawing is open."));
+			view->FinishEditing();
+
+			const auto id = static_cast<ObjectId>(static_cast<uint64_t>(*call->number("id")));
+			Document& doc = view->Doc();
+			if (!doc.Contains(id))
+			{
+				return call->finish(core::mcp::tool_result::error(
+					std::format("No shape with id {}: call drawing_inspect to list ids.", static_cast<uint64_t>(id))));
+			}
+
+			doc.BeginChange();
+			if (call->flag("delete", false))
+			{
+				doc.Remove(id);
+				doc.CommitChange();
+				RefreshChrome();
+				Invalidate();
+				core::json::writer json;
+				json.object()
+					.integer("id", static_cast<int64_t>(id))
+					.boolean("deleted", true)
+					.integer("shape_count", static_cast<int64_t>(doc.Objects().size()))
+					.end_object();
+				return call->finish(
+					core::mcp::structured_result(std::format("Deleted shape #{} ({} remaining).",
+				                                             static_cast<uint64_t>(id), doc.Objects().size()),
+				                                 json.str()));
+			}
+
+			DrawObj* obj = doc.Find(id);
+			const auto& args = call->arguments();
+			if (const auto kind_name = call->text("shape"); !kind_name.empty())
+			{
+				const ShapeKind kind = ShapeKindFromName(kind_name, obj->kind);
+				if (core::icmp(ShapeKindName(kind), kind_name) != 0)
+				{
+					doc.CommitChange();
+					return call->finish(core::mcp::tool_result::error(std::format("Unknown shape '{}'.", kind_name)));
+				}
+				obj->kind = kind;
+			}
+			if (call->has("dx") || call->has("dy"))
+			{
+				obj->Offset({static_cast<long>(std::lround(call->number("dx").value_or(0.0))),
+				             static_cast<long>(std::lround(call->number("dy").value_or(0.0)))});
+			}
+			if (call->has("left") || call->has("x1") || call->has("x"))
+			{
+				Rect bounds{};
+				std::string why;
+				if (!read_shape_bounds(args, IsLinear(obj->kind), bounds, why))
+				{
+					doc.CommitChange();
+					return call->finish(core::mcp::tool_result::error(why));
+				}
+				obj->position = bounds;
+			}
+			if (call->has("text")) obj->text = Utf8Decode(call->text("text"));
+			apply_style_fields(args, obj->style);
+
+			if (const auto z = call->text("z_order"); !z.empty())
+			{
+				if (z == "front") doc.MoveToFront(id);
+				else if (z == "back") doc.MoveToBack(id);
+				else if (z == "forward") doc.MoveForward(id);
+				else if (z == "backward") doc.MoveBackward(id);
+			}
+			doc.CommitChange();
+			RefreshChrome();
+			Invalidate();
+
+			core::json::writer json;
+			json.object()
+				.integer("id", static_cast<int64_t>(id))
+				.boolean("modified", doc.IsModified())
+				.integer("shape_count", static_cast<int64_t>(doc.Objects().size()))
+				.end_object();
+			call->finish(
+				core::mcp::structured_result(std::format("Updated shape #{}.", static_cast<uint64_t>(id)), json.str()));
+		};
+		agent()->add(std::move(tool), ui::agent_tier::write, true);
+	}
+}
+
 void MainWindow::AddAgentTools()
 {
-	core::mcp::tool tool;
-	tool.name = "open";
-	tool.title = "Open a drawing";
-	tool.description = "Opens a fast-draw drawing (.fdr) by its full path in a new tab, as File > Open does, and "
-					   "answers with the drawing the window then shows: its shapes, their labels and the selection.";
-	tool.input_schema =
-		R"({"type":"object","properties":{"path":{"type":"string","description":"The drawing's full path"}},"required":["path"],"additionalProperties":false})";
-	tool.handler = [this](const core::mcp::call_ptr& call)
-	{
-		const auto path = call->text("path");
-		if (path.empty())
-		{
-			call->finish(core::mcp::tool_result::error("Say which drawing to open: its full path"));
-			return;
-		}
-		if (agent()->refused_while_modal(call)) return;
-
-		std::string why;
-		const Document::ErrorHandler report =
-			[&why](std::wstring_view, const std::filesystem::path&, const std::string_view detail)
-		{
-			why = detail;
-		};
-		if (!OpenPath(core::file_path(path), report))
-		{
-			call->finish(core::mcp::tool_result::error(std::format("Could not open {}: {}", path, why)));
-			return;
-		}
-
-		core::json::writer json;
-		json.object();
-		auto text = agent_view(json, 20);
-		json.end_object();
-		call->finish(core::mcp::structured_result(std::move(text), json.str()));
-	};
-	agent()->add(std::move(tool), ui::agent_tier::read, true);
+	AddDocumentAgentTools();
+	AddShapeAgentTools();
 }
 
 std::vector<ui::agent_command> MainWindow::agent_commands()
@@ -880,7 +1398,7 @@ std::vector<ui::agent_command> MainWindow::agent_commands()
 // the app, so named here - each a button pressed where it is drawn, then the content as a whole, last.
 void MainWindow::agent_targets(ui::agent_walk& walk)
 {
-	const ui::agent_region region{.scope = "window", .frame = frame()};
+	const ui::agent_region region{.scope = "window", .frame = frame().id()};
 	walk.host(region, *this);
 
 	const auto add = [&](std::string label, Rect bounds, const core::recti& part, const bool enabled,
@@ -998,7 +1516,7 @@ void MainWindow::ShowTip(const std::string& text, const Rect bounds)
 		command = std::make_shared<ui::command>();
 		command->text = ui::escape_mnemonic(text);
 	}
-	const auto origin = frame()->client_to_screen({contentBounds_.left + bounds.left, contentBounds_.top + bounds.top});
+	const auto origin = frame().client_to_screen({contentBounds_.left + bounds.left, contentBounds_.top + bounds.top});
 	tips_.hover(frame(), command, {origin.x, origin.y, origin.x + bounds.Width(), origin.y + bounds.Height()});
 }
 
@@ -1018,11 +1536,29 @@ void MainWindow::final_exit()
 	shell::final_exit();
 }
 
-void MainWindow::on_window_destroy()
+bool MainWindow::on_event(const ui::frame_event& event)
 {
-	shell::on_window_destroy();
-	captured_ = false;
-	captureTarget_ = CaptureTarget::none;
+	return ui::dispatch_or(event, [this](const ui::frame_event& e) { return shell::on_event(e); },
+	                       [this](const ui::destroy_event& e)
+	{
+		shell::on_event(e);
+		captured_ = false;
+		captureTarget_ = CaptureTarget::none;
+	},
+	                       [this](const ui::pointer_leave_event& e)
+	{
+		shell::on_event(e);
+		palette_.OnMouseLeave();
+		stylePanel_.OnMouseLeave();
+		HideTip();
+	}, [this](const ui::wheel_event& e) -> bool
+	{
+		if (e.axis != platform::wheel_axis::vertical || Route(e.loc) != CaptureTarget::view) return false;
+		View* view = ActiveView();
+		if (!view) return false;
+		view->OnMouseWheel(LocalPoint(CaptureTarget::view, e.loc), e.delta, e.keys.control, e.keys.shift);
+		return true;
+	});
 }
 
 MainWindow::CaptureTarget MainWindow::Route(const core::pointi point) const
@@ -1083,14 +1619,6 @@ void MainWindow::OnMouseMove(const core::pointi loc)
 	UpdateTip();
 }
 
-void MainWindow::on_pointer_leave(const platform::pointer_event& e)
-{
-	shell::on_pointer_leave(e);
-	palette_.OnMouseLeave();
-	stylePanel_.OnMouseLeave();
-	HideTip();
-}
-
 void MainWindow::OnLeftDown(const core::pointi loc, const platform::key_state keys)
 {
 	HideTip();
@@ -1147,16 +1675,7 @@ void MainWindow::OnDoubleClick(const core::pointi loc, const platform::key_state
 			view->OnDoubleClick(LocalPoint(CaptureTarget::view, loc), keys.shift, keys.control, keys.alt);
 }
 
-bool MainWindow::on_wheel(const platform::wheel_event& e)
-{
-	if (e.axis != platform::wheel_axis::vertical || Route(e.loc) != CaptureTarget::view) return false;
-	View* view = ActiveView();
-	if (!view) return false;
-	view->OnMouseWheel(LocalPoint(CaptureTarget::view, e.loc), e.delta, e.keys.control, e.keys.shift);
-	return true;
-}
-
-bool MainWindow::key(const char32_t key, const platform::key_state keys)
+bool MainWindow::key(const platform::key key, const platform::key_state keys)
 {
 	// The colour picker open takes its keys first; any other key closes it.
 	if (picker_.IsOpen())
@@ -1165,7 +1684,7 @@ bool MainWindow::key(const char32_t key, const platform::key_state keys)
 		picker_.Close();
 	}
 	// Alt and system keys belong to Windows so close and system-menu commands survive.
-	if (keys.alt || key == platform::keys::F10) return false;
+	if (keys.alt || key == platform::key::f10) return false;
 	if (View* view = ActiveView()) return view->OnKeyDown(key, keys.shift);
 	return false;
 }
@@ -1189,15 +1708,13 @@ std::vector<ui::command_ptr> MainWindow::menu(const core::pointi screen)
 {
 	picker_.Close();
 	HideTip();
-	if (const auto client = ScreenToClient(frame(), screen))
+	const auto client = frame().screen_to_client(screen);
+	const auto route = Route(client);
+	if (route != CaptureTarget::view) return {};
+	if (View* view = ActiveView())
 	{
-		const auto route = Route(*client);
-		if (route != CaptureTarget::view) return {};
-		if (View* view = ActiveView())
-		{
-			view->OnContextMenu(LocalPoint(route, *client));
-			return BuildContextMenu();
-		}
+		view->OnContextMenu(LocalPoint(route, client));
+		return BuildContextMenu();
 	}
 	return {};
 }

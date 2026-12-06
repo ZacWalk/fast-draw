@@ -7,37 +7,36 @@
 
 TEST(MainWindowDrawsItsPartsDirectlyAndRoutesThePointer)
 {
-	auto main = std::make_shared<MainWindow>();
-	CHECK(main->NewDocument() != nullptr);
+	MainWindow main;
+	CHECK(main.NewDocument() != nullptr);
 
 	// The content sits below a 20 pixel menu bar.
-	const auto content = main->make_content();
+	const auto content = main.make_content();
 	ui::test::fake_measure_context measure;
 	content->layout(measure, {0, 20, 800, 600});
 
 	ui::test::fake_draw_context draw({0, 0, 800, 600});
 	content->render(draw, {});
 	const std::string text = draw.drawn_text();
-	CHECK(text.find("Untitled") != std::string::npos);
-	CHECK(text.find("Shapes") != std::string::npos);
-	CHECK(text.find("Fill") != std::string::npos);
+	CHECK(text.contains("Untitled"));
+	CHECK(text.contains("Shapes"));
+	CHECK(text.contains("Fill"));
 	CHECK(!draw.polygons.empty());
 
-	const ui::element_host_ptr host = main;
 	const auto click = [&](const core::pointi loc)
 	{
 		ui::hit_test_context context{loc, {0, 0, 800, 600}};
-		const auto pointer = content->controller_from_location(host, loc, {}, context);
+		const auto pointer = content->controller_from_location(main, loc, {}, context);
 		CHECK(pointer != nullptr);
 		if (!pointer) return;
-		pointer->on_pointer_down({.loc = loc, .keys = {}});
-		pointer->on_pointer_up({.loc = loc, .keys = {}});
+		pointer->send_event(ui::pointer_down_event{{.loc = loc, .keys = {}}});
+		pointer->send_event(ui::pointer_up_event{{.loc = loc, .keys = {}}});
 	};
 
 	// The palette's rectangle, then a click on the page.
 	click({118, 74});
 	click({500, 320});
-	CHECK_EQ(main->ActiveView()->Doc().Objects().size(), std::size_t(1));
+	CHECK_EQ(main.ActiveView()->Doc().Objects().size(), std::size_t(1));
 
 	// The new rectangle reaches the window's context as a polygon, moved into the view.
 	draw.reset();
@@ -46,7 +45,7 @@ TEST(MainWindowDrawsItsPartsDirectlyAndRoutesThePointer)
 	bool found = false;
 	for (const auto& polygon : draw.polygons)
 	{
-		if (polygon.style.fill.color != fill || !polygon.style.has_border()) continue;
+		if (polygon.style.fill.solid_color() != fill || !polygon.style.has_border()) continue;
 		found = true;
 		for (const core::pointd point : polygon.points)
 		{
@@ -59,11 +58,11 @@ TEST(MainWindowDrawsItsPartsDirectlyAndRoutesThePointer)
 
 TEST(TheStylePanelFitsTheSidebarAtAHighDisplayScale)
 {
-	auto main = std::make_shared<MainWindow>();
-	CHECK(main->NewDocument() != nullptr);
+	MainWindow main;
+	CHECK(main.NewDocument() != nullptr);
 
 	// The first layout at 125% has to size the panel for 125%; a short window shrinks the palette, not the panel.
-	const auto content = main->make_content();
+	const auto content = main.make_content();
 	ui::test::fake_measure_context measure;
 	measure.scale_metrics(1.25);
 	for (const int height : {1000, 526})
@@ -85,13 +84,13 @@ TEST(TheStylePanelFitsTheSidebarAtAHighDisplayScale)
 
 TEST(TheContextMenuOffersCutCopyAndPasteFirst)
 {
-	auto main = std::make_shared<MainWindow>();
-	CHECK(main->NewDocument() != nullptr);
-	const auto content = main->make_content();
+	MainWindow main;
+	CHECK(main.NewDocument() != nullptr);
+	const auto content = main.make_content();
 	ui::test::fake_measure_context measure;
 	content->layout(measure, {0, 20, 800, 600});
 
-	const auto rows = main->menu({500, 320});
+	const auto rows = main.menu({500, 320});
 	CHECK(rows.size() > 4);
 	if (rows.size() <= 4) return;
 	CHECK(rows[0] && rows[0]->text == "Cu&t");

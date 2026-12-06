@@ -96,7 +96,7 @@ TEST(TheStylePanelOffersDownAndRightGradientsAndNoRemovedControls)
 		CHECK(drawn.text != "\xE2\x86\x98");
 		CHECK(drawn.text != "\xE2\x86\x97");
 	}
-	CHECK(dc.drawn_text().find(down) != std::string::npos);
+	CHECK(dc.drawn_text().contains(down));
 	CHECK(rightChip != nullptr);
 	if (!rightChip) return;
 
@@ -167,7 +167,7 @@ TEST(TheColourPickerOpensBesideItsAnchorAndPicksByClickOrKeys)
 	CHECK(bounds.right <= swatch.left);
 	CHECK_EQ(picker.Hot(), 3);
 
-	CHECK(picker.OnKey(platform::keys::ESCAPE));
+	CHECK(picker.OnKey(platform::key::escape));
 	CHECK(!picker.IsOpen());
 	CHECK_EQ(picks, 0);
 
@@ -182,9 +182,9 @@ TEST(TheColourPickerOpensBesideItsAnchorAndPicksByClickOrKeys)
 
 	// From the current colour, one along and one row down.
 	picker.Open(swatch, area, colours[3], 1.0, pick);
-	CHECK(picker.OnKey(platform::keys::RIGHT));
-	CHECK(picker.OnKey(platform::keys::DOWN));
-	CHECK(picker.OnKey(platform::keys::RETURN));
+	CHECK(picker.OnKey(platform::key::right));
+	CHECK(picker.OnKey(platform::key::down));
+	CHECK(picker.OnKey(platform::key::enter));
 	CHECK_EQ(picks, 2);
 	CHECK_EQ(picked, colours[14]);
 }

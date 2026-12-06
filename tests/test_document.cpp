@@ -6,15 +6,8 @@
 #include "json_io.h"
 #include "style.h"
 
-#include <filesystem>
-
 namespace
 {
-
-	std::filesystem::path TempFile(const char* name)
-	{
-		return std::filesystem::temp_directory_path() / name;
-	}
 
 	DrawObj RoundTrip(const DrawObj& object)
 	{
@@ -109,13 +102,12 @@ TEST(StylesFromOlderDocumentsIgnoreRemovedProperties)
 
 	// What is written now has none of them.
 	const std::string written = WriteJson([&style](JsonWriter& out) { StyleToJson(style, out); });
-	for (const char* removed : {"dash", "roundJoins", "bold", "italic"})
-		CHECK(written.find(removed) == std::string::npos);
+	for (const char* removed : {"dash", "roundJoins", "bold", "italic"}) CHECK(!written.contains(removed));
 }
 
 TEST(AnOlderDocumentWithRemovedPropertiesStillOpens)
 {
-	const auto path = TempFile("fast-draw-test-older.fdr");
+	const auto path = testing::TempPath(".fdr");
 	WriteFileText(path, R"({"format":"fast-draw","version":2,"page":{"width":1100,"height":850},)"
 	                    R"("objects":[{"shape":"diamond","position":{"left":-50,"top":40,"right":50,"bottom":-40},)"
 	                    R"("style":{"fill":{"direction":"downRight"},"line":{"dash":"dot","roundJoins":true},)"
@@ -130,8 +122,6 @@ TEST(AnOlderDocumentWithRemovedPropertiesStillOpens)
 		CHECK_EQ(document.Objects().front().text, std::wstring(L"Decide"));
 		CHECK(document.Objects().front().style == Style{});
 	}
-
-	std::filesystem::remove(path);
 }
 
 TEST(UnknownShapeFallsBackToARectangle)
@@ -504,7 +494,7 @@ TEST(UndoIsRefusedWhileAChangeIsInProgress)
 
 TEST(LoadingClearsTheHistory)
 {
-	const auto path = TempFile("fast-draw-test-history.fdr");
+	const auto path = testing::TempPath(".fdr");
 
 	Document saved;
 	saved.Add(DrawObj(ShapeKind::Rectangle, Rect(0, 10, 10, 0), Style{}));
@@ -519,15 +509,13 @@ TEST(LoadingClearsTheHistory)
 	CHECK(document.Load(path));
 	CHECK(!document.CanUndo());
 	CHECK(!document.CanRedo());
-
-	std::filesystem::remove(path);
 }
 
 TEST(LoadingCapsAnAbsurdPageSize)
 {
 	// A damaged file asking for a page 300 km wide used to hang the first paint
 	// drawing its grid.
-	const auto path = TempFile("fast-draw-test-huge-page.fdr");
+	const auto path = testing::TempPath(".fdr");
 	WriteFileText(path, R"({"format":"fast-draw","version":2,)"
 	                    R"("page":{"width":2000000000,"height":2000000000},"objects":[]})");
 
@@ -542,8 +530,6 @@ TEST(LoadingCapsAnAbsurdPageSize)
 	Document a3;
 	CHECK(a3.Load(path));
 	CHECK(a3.PageSize() == Size(1654, 1169));
-
-	std::filesystem::remove(path);
 }
 
 TEST(StyleDeltaOnlyCopiesWhatChanged)
@@ -589,7 +575,7 @@ TEST(StyleDeltaCopiesEveryChangedField)
 
 TEST(FileTextRoundTrip)
 {
-	const auto path = TempFile("fast-draw-test-file.json");
+	const auto path = testing::TempPath(".json");
 	const std::string content = R"({"format":"fast-draw","text":"caf\u00e9"})";
 
 	WriteFileText(path, content);
@@ -597,18 +583,16 @@ TEST(FileTextRoundTrip)
 
 	WriteFileText(path, "{}");
 	CHECK_EQ(ReadFileText(path), std::string("{}"));
-
-	std::filesystem::remove(path);
 }
 
 TEST(ReadingAMissingFileThrows)
 {
-	CHECK_THROWS(ReadFileText(TempFile("fast-draw-does-not-exist.json")), FileError);
+	CHECK_THROWS(ReadFileText(testing::TempPath(".json")), FileError);
 }
 
 TEST(DocumentSaveAndLoad)
 {
-	const auto path = TempFile("fast-draw-test-doc.fdr");
+	const auto path = testing::TempPath(".fdr");
 
 	Document saved;
 	saved.SetPaperColour(RGB(0xF0, 0xF0, 0xE0));
@@ -629,6 +613,4 @@ TEST(DocumentSaveAndLoad)
 		// Loading assigns fresh ids so nothing refers to the previous document.
 		CHECK(loaded.Objects().front().id != ObjectId::None);
 	}
-
-	std::filesystem::remove(path);
 }

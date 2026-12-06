@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <tuple>
 #include <utility>
 
@@ -34,7 +35,7 @@ namespace ui
 		// long path of many segments.
 		std::vector<core::pointd> Capsule(const Vec2 from, const Vec2 to, const float width)
 		{
-			constexpr double kPi = 3.14159265358979;
+			constexpr double kPi = std::numbers::pi;
 			const double half = (std::max)(0.05, width * 0.5);
 			const double angle = std::atan2(to.y - from.y, to.x - from.x);
 			// Each end keeps within a tenth of a pixel of its arc.
