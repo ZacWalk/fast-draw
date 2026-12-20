@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """fast-draw's agent session beyond libdesktop's generic tools: open shows a drawing by its path and answers with it,
-one it cannot read leaves no tab, command_list says what each command needs of the session, and ui_controls names
-the sidebar's tools and controls.
+one it cannot read leaves no tab, run_command respects each command's permission tier, and snapshot names the
+sidebar's tools and style controls.
 
     agent_open.py <libdesktop's tools folder> <fast-draw>
 """
@@ -50,21 +50,25 @@ def main():
                       f"and answers with its shapes ({shapes})")
 
                 missing = session.call("open", {"path": os.path.join(root, "missing.fdr")})
-                state = session.call("ui_state", check=True)["structuredContent"]
+                state = session.call("status", check=True)["structuredContent"]
                 check(missing.get("isError") is True and state.get("tabs") == 2 and state.get("drawing") == "gateway.fdr",
                       f"a drawing it cannot read is an error, and leaves no tab ({state.get('tabs')} tabs)")
 
-                commands = session.call("command_list", check=True)["structuredContent"]["commands"]
-                needs = {c["name"]: c.get("needs", "") for c in commands}
-                check(needs.get("file_save") == "write" and needs.get("edit_copy") == "write" and
-                      needs.get("file_exit") == "refused" and needs.get("edit_undo") == "",
-                      "saving and copying need write, Exit is refused and undoing needs nothing")
+                # Read session: write/refused tools fail (run_command requires the write tier).
+                save_res = session.call("run_command", {"command": "file_save"})
+                copy_res = session.call("run_command", {"command": "edit_copy"})
+                exit_res = session.call("run_command", {"command": "file_exit"})
+                sel_res = session.call("run_command", {"command": "edit_select_all"})
+                check(save_res.get("isError") is True and copy_res.get("isError") is True and
+                      exit_res.get("isError") is True and sel_res.get("isError") is True,
+                      "run_command is refused in a read session (write tier required)")
 
-                # The sidebar is drawn by the app, which names its tools and controls to the session.
-                controls = session.call("ui_controls", {"limit": 500}, check=True)["structuredContent"]["controls"]
-                named = {c["id"]: c for c in controls}
-                check(named.get("window/button/Select", {}).get("checked") is True and
-                      "window/button/Rectangle" in named and "window/button/Fill colour" in named,
+                # The sidebar's tools and style controls appear by name in the window's snapshot.
+                snap = session.call("snapshot", {}, check=True)["structuredContent"]
+                nodes = snap.get("nodes", [])
+                by_name = {n.get("name", ""): n for n in nodes}
+                check((by_name.get("Select", {}).get("state", 0) & 0x0010) != 0 and
+                      "Rectangle" in by_name and "Fill colour" in by_name,
                       "the sidebar's tools and style controls are listed by name, the tool in use checked")
 
                 code = session.close()
@@ -101,6 +105,13 @@ def main():
                 check(first["text"] == "Web Client" and first["style"]["fill"] == "#fff3cd",
                       "shape_update updates label, position and style")
 
+                # A refused argument leaves the shape as it was, though the ones before it were valid.
+                refused = session.call("shape_update", {"id": ids[0], "dx": 50, "text": "Moved", "left": 0})
+                insp_refused = session.call("drawing_inspect", {}, check=True)["structuredContent"]
+                kept = next(s for s in insp_refused["shapes"] if s["id"] == ids[0])
+                check(refused.get("isError") is True and kept == first,
+                      f"a refused shape_update changes nothing ({kept.get('text')}, left {kept.get('left')})")
+
                 out_fdr = os.path.join(root, "created.fdr")
                 out_png = os.path.join(root, "created.png")
                 session.call("drawing_save", {"path": out_fdr}, check=True)
@@ -112,6 +123,11 @@ def main():
                 session.call("shape_update", {"id": ids[2], "delete": True}, check=True)
                 insp3 = session.call("drawing_inspect", {}, check=True)["structuredContent"]
                 check(insp3.get("shape_count") == 2, "shape_update delete removes shape")
+
+                sel_write = session.call("run_command", {"command": "edit_select_all"})
+                exit_write = session.call("run_command", {"command": "file_exit"})
+                check(not sel_write.get("isError") and exit_write.get("isError") is True,
+                      "write session runs edit_select_all via run_command while file_exit remains refused")
 
                 code2 = session.close()
                 check(code2 == 0, f"write session ends cleanly (exit code {code2})")
