@@ -189,7 +189,7 @@ dd_status fda_jobs_submit(fda_jobs* jobs, const fda_job* job, dd_error* error)
 		return DD_OK;
 	}
 	const dd_status posted = sys_queue_post(&jobs->queue, job_run, jobs,
-	                                        dd_view_u8_make((const uint8_t*)&ticket, sizeof ticket), NULL);
+	                                        dd_view_u8_make((const uint8_t*)&ticket, sizeof ticket));
 	if (posted != DD_OK)
 	{
 		/* Only this thread adds and takes records: the one refused is still the newest. */
