@@ -1221,8 +1221,10 @@ static void view_heard(void* ctx, ui_agent_out* out, size_t listed)
 
 static void busy_heard(void* ctx, ui_agent_list* out)
 {
+	const fda_app* a = fda_app_get();
 	(void)ctx;
 	fda_jobs_busy(&fda_app_get()->jobs, out);
+	if (a->file_dialog_open) ui_agent_list_add(out, cstr("a file dialog is open"));
 }
 
 static void facts_heard(void* ctx, ui_agent_list* out)

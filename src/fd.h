@@ -11,6 +11,7 @@
 #include "dd.h"
 #include "libdesktop/base/view.h"
 #include "libdesktop/draw/list.h"
+#include "libdesktop/draw/text_host.h"
 #include "libdesktop/text/json.h"
 
 #include <stdbool.h>
@@ -467,8 +468,9 @@ enum
 };
 uint32_t fd_capsule(ld_pointf from, ld_pointf to, float width, ld_pointf out[FD_CAPSULE_POINTS]);
 
-/* The page alone, as an export or a print draws it: pixels page * dpi / 100 on a side, the paper's colour behind.
-   The image is BGRA8 in a block from alloc, freed with fd_image_free. */
+/* The page alone, as an export or a print draws it: pixels page * dpi / 100 on a side, the paper's colour behind, and
+   the labels set through text - null leaves them out. The image is BGRA8 in a block from alloc, freed with
+   fd_image_free. */
 typedef struct fd_image
 {
 	uint8_t* pixels;
@@ -478,13 +480,19 @@ typedef struct fd_image
 	size_t stride;
 } fd_image;
 
-dd_status fd_render_document(const fd_document* d, int32_t dpi, const dd_allocator* alloc, fd_image* out,
-                             dd_error* error);
+dd_status fd_render_document(const fd_document* d, int32_t dpi, const draw_text_host* text, const dd_allocator* alloc,
+                             fd_image* out, dd_error* error);
 void fd_image_free(const dd_allocator* alloc, fd_image* image);
 /* The image as PNG bytes into the writer. */
 dd_status fd_encode_png(const fd_image* image, const dd_allocator* alloc, const dd_file_writer* out, dd_error* error);
-/* Renders at dpi and writes the PNG through a temporary beside path. */
-dd_status fd_export_png(const fd_document* d, dd_string path, int32_t dpi, const dd_allocator* alloc, dd_error* error);
+/* Renders at dpi, the labels set through text, and writes the PNG through a temporary beside path. */
+dd_status fd_export_png(const fd_document* d, dd_string path, int32_t dpi, const draw_text_host* text,
+                        const dd_allocator* alloc, dd_error* error);
+
+/* The system's text engine, for a page drawn away from the window - an export on a job's thread, a print - which has
+   no window's text cache to draw its labels with. Fenced: text_win.c, text_linux.c, text_macos.c. */
+dd_status fd_text_host_create(const dd_allocator* alloc, draw_text_host* out, dd_error* error);
+void fd_text_host_destroy(draw_text_host* host, const dd_allocator* alloc);
 
 /* ---- The interaction model ------------------------------------------------------------------------------------ */
 
@@ -633,6 +641,9 @@ typedef struct fd_view
 	ld_point drag_origin;
 	ld_rect drag_start;
 	bool drag_change;
+	uint64_t* drag_selection; /* a Ctrl-drag's originals, selected again when the drag is cancelled */
+	uint32_t drag_selection_count;
+	uint32_t drag_selection_capacity;
 	bool captured;
 	bool band_active;
 	ld_rect band; /* device */

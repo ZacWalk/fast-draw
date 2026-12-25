@@ -48,7 +48,14 @@ static void do_job(fda_job* job, const dd_allocator* alloc)
 	}
 	else
 	{
-		job->status = fd_export_png(job->doc, path, FD_EXPORT_DPI, alloc, &job->error);
+		/* The labels are set by the system's text engine, made for the export: the window's is the loop's alone. */
+		draw_text_host text;
+		job->status = fd_text_host_create(alloc, &text, &job->error);
+		if (job->status == DD_OK)
+		{
+			job->status = fd_export_png(job->doc, path, FD_EXPORT_DPI, &text, alloc, &job->error);
+			fd_text_host_destroy(&text, alloc);
+		}
 	}
 }
 

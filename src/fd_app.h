@@ -257,6 +257,9 @@ typedef struct fda_app
 	   dialog while a person's file dialog is open, so each keeps its own. */
 	uint64_t dialog_key;
 	uint64_t paper_key;
+	/* A native file dialog is open, until its answer is heard: an agent's tools wait for it, as for the window's own
+	   dialogs, and the commands that would show another are disabled. */
+	bool file_dialog_open;
 
 	uint8_t command_states[FDA_COMMAND_COUNT];
 
@@ -317,7 +320,7 @@ dd_status fda_export_path(fda_app* a, int32_t index, dd_string path, ui_agent* a
 void fda_refresh(fda_app* a);
 /* Logged, where the agent reads it (log_read); shown in a dialog to a person. */
 void fda_report(fda_app* a, const char* message);
-/* One of the window's dialogs shows: what the agent's tools wait out. */
+/* One of the window's dialogs, or a native file dialog, shows: what the agent's tools wait out. */
 bool fda_dialog_shown(const fda_app* a);
 /* The "Could not <action> <file>.\n\n<detail>" a failed open or save says. */
 void fda_error_message(dd_string action, dd_string path, const dd_error* error, char* out, size_t size);

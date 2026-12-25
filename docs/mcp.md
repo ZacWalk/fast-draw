@@ -52,7 +52,14 @@ Pass `-mcp-ui:visible` to watch the drawing change on the desktop.
 - **`capture`**: `screenshot`; saving one to a file takes `write` too.
 - **Refused** in every session: `file_exit`. Close standard input to end the session.
 
-While a dialog is open, every fast-draw tool but `drawing_inspect` is refused: "A dialog is open: dismiss it first."
+`file_print` is disabled in an agent's session, since the printer dialog would have nobody to answer it: running it
+fails "that command is disabled now". So are `file_open`, `file_save_as`, `file_export_as_png`, and `file_save` for a
+drawing with no file yet, while the window is out of sight or a file dialog is already open: use `open`,
+`drawing_save` and `drawing_export`, which take a path.
+
+While a dialog is open - the window's own, or a file dialog a person opened - every fast-draw tool but
+`drawing_inspect` is refused: "A dialog is open: dismiss it first." An open file dialog is also listed as busy, so
+`wait_until_idle` waits for it to be answered.
 So it is while a person drags on the canvas: "The drawing is being dragged: try again when it is released."
 
 ## Generic tools

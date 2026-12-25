@@ -1,3 +1,7 @@
+#if !defined(_WIN32)
+#define _DEFAULT_SOURCE
+#endif
+
 #include "dd_test.h"
 #include "fd.h"
 #include "fd_test_temp.h"
@@ -5,6 +9,10 @@
 
 #include <math.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 static bool round_trip_object(dd_test* t, const fd_object* obj, fd_object* out)
 {
@@ -962,6 +970,46 @@ static void reading_a_folder_is_refused(dd_test* t)
 	fd_test_temp_cleanup(&tmp);
 }
 
+#if !defined(_WIN32)
+/* A link to a pipe is refused before it is opened: opening the pipe would wait for a writer that never comes. A link
+   to a file still reads. */
+static void a_link_to_a_pipe_is_refused_without_waiting(dd_test* t)
+{
+	fd_test_temp tmp;
+	if (!fd_test_temp_init(t, &tmp))
+	{
+		return;
+	}
+	char pipe_buf[FD_TEST_PATH_MAX];
+	char file_buf[FD_TEST_PATH_MAX];
+	char pipe_link_buf[FD_TEST_PATH_MAX];
+	char file_link_buf[FD_TEST_PATH_MAX];
+	(void)fd_test_temp_path(&tmp, ".pipe", pipe_buf);
+	const dd_string file = fd_test_temp_path(&tmp, ".json", file_buf);
+	const dd_string pipe_link = fd_test_temp_path(&tmp, ".fdr", pipe_link_buf);
+	const dd_string file_link = fd_test_temp_path(&tmp, ".fdr", file_link_buf);
+	dd_error err;
+	memset(&err, 0, sizeof err);
+	DD_EXPECT_OK(t, fd_write_file_atomic(file, dd_string_bytes(dd_string_cstr("{}")), &err));
+	if (DD_EXPECT(t, mkfifo(pipe_buf, 0600) == 0) && DD_EXPECT(t, symlink(pipe_buf, pipe_link_buf) == 0) &&
+	    DD_EXPECT(t, symlink(file_buf, file_link_buf) == 0))
+	{
+		uint8_t* bytes = NULL;
+		size_t size = 0;
+		DD_EXPECT_STATUS(t, DD_UNSUPPORTED, fd_read_file(pipe_link, t->alloc, &bytes, &size, &err));
+		DD_EXPECT(t, bytes == NULL && size == 0);
+
+		DD_EXPECT_OK(t, fd_read_file(file_link, t->alloc, &bytes, &size, &err));
+		if (bytes != NULL)
+		{
+			DD_EXPECT_BYTES(t, dd_string_bytes(dd_string_cstr("{}")), dd_view_u8_make(bytes, size));
+			dd_free(t->alloc, bytes, size);
+		}
+	}
+	fd_test_temp_cleanup(&tmp);
+}
+#endif
+
 static void a_file_larger_than_a_drawing_is_refused_before_it_is_read(dd_test* t)
 {
 	fd_test_temp tmp;
@@ -1155,6 +1203,9 @@ static const dd_test_case document_cases[] = {
 	{"file_text_round_trip", file_text_round_trip},
 	{"reading_a_missing_file_fails", reading_a_missing_file_fails},
 	{"reading_a_folder_is_refused", reading_a_folder_is_refused},
+#if !defined(_WIN32)
+	{"a_link_to_a_pipe_is_refused_without_waiting", a_link_to_a_pipe_is_refused_without_waiting},
+#endif
 	{"a_file_larger_than_a_drawing_is_refused_before_it_is_read",
      a_file_larger_than_a_drawing_is_refused_before_it_is_read},
 	{"a_file_that_is_not_a_drawing_leaves_the_document_as_it_was",

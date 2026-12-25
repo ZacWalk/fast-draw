@@ -75,7 +75,15 @@ dd_status fd_print_document(const fd_document* d, dd_string title, const dd_allo
 
 	fd_image page;
 	memset(&page, 0, sizeof page);
-	dd_status status = fd_render_document(d, PRINT_DPI, alloc, &page, error);
+	draw_text_host text;
+	dd_status status = fd_text_host_create(alloc, &text, error);
+	if (status != DD_OK)
+	{
+		free_dialog(&dialog);
+		return status;
+	}
+	status = fd_render_document(d, PRINT_DPI, &text, alloc, &page, error);
+	fd_text_host_destroy(&text, alloc);
 	if (status != DD_OK)
 	{
 		free_dialog(&dialog);
@@ -100,23 +108,40 @@ dd_status fd_print_document(const fd_document* d, dd_string title, const dd_allo
 	bitmap.bmiHeader.biBitCount = 32;
 	bitmap.bmiHeader.biCompression = BI_RGB;
 
+	/* The page is printed only when the whole bitmap reached it: a blank or part page is abandoned, not ejected. */
 	bool ok = false;
+	const char* why = "the printer did not take the page";
 	if (StartDocW(dialog.hDC, &info) > 0)
 	{
 		if (StartPage(dialog.hDC) > 0)
 		{
 			SetStretchBltMode(dialog.hDC, HALFTONE);
-			StretchDIBits(dialog.hDC, (printer_width - width) / 2, (printer_height - height) / 2, width, height, 0, 0,
-			              page.width, page.height, page.pixels, &bitmap, DIB_RGB_COLORS, SRCCOPY);
-			ok = EndPage(dialog.hDC) > 0;
+			const int lines = StretchDIBits(dialog.hDC, (printer_width - width) / 2, (printer_height - height) / 2,
+			                                width, height, 0, 0, page.width, page.height, page.pixels, &bitmap,
+			                                DIB_RGB_COLORS, SRCCOPY);
+			if (lines == 0 || lines == (int)GDI_ERROR)
+			{
+				why = "the page could not be drawn for the printer";
+			}
+			else
+			{
+				ok = EndPage(dialog.hDC) > 0;
+			}
 		}
-		ok = EndDoc(dialog.hDC) > 0 && ok;
+		if (ok)
+		{
+			ok = EndDoc(dialog.hDC) > 0;
+		}
+		else
+		{
+			(void)AbortDoc(dialog.hDC);
+		}
 	}
 	fd_image_free(alloc, &page);
 	free_dialog(&dialog);
 	if (!ok)
 	{
-		return dd_fail(error, DD_IO, dd_string_cstr("the printer did not take the page"));
+		return dd_fail(error, DD_IO, dd_string_cstr(why));
 	}
 	return DD_OK;
 }

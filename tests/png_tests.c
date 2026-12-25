@@ -4,6 +4,7 @@
 
 #include "libdesktop/draw/raster.h"
 #include "libdesktop/draw/surface.h"
+#include "libdesktop/draw/test_host.h"
 #include "libdesktop/sys/path.h"
 
 #include <libfiles/encode.h>
@@ -302,6 +303,24 @@ static void shared_pixel_surface_draw_context_writes_pixels(dd_test* t)
 	free_surface(t->alloc, &s);
 }
 
+/* The pixels of image in area whose BGRA8 value, read as 0xAARRGGBB, is not argb. */
+static uint64_t pixels_unlike(const fd_image* image, ld_rect area, uint32_t argb)
+{
+	uint64_t count = 0;
+	for (int32_t y = area.top; y < area.bottom; ++y)
+	{
+		const uint8_t* row = image->pixels + (size_t)y * image->stride;
+		for (int32_t x = area.left; x < area.right; ++x)
+		{
+			const uint8_t* p = row + (size_t)x * 4u;
+			const uint32_t value = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+			                       ((uint32_t)p[3] << 24);
+			count += value != argb ? 1u : 0u;
+		}
+	}
+	return count;
+}
+
 static void an_exported_page_holds_the_drawing(dd_test* t)
 {
 	fd_test_temp tmp;
@@ -350,15 +369,24 @@ static void an_exported_page_holds_the_drawing(dd_test* t)
 	memset(&page, 0, sizeof page);
 	dd_error err;
 	memset(&err, 0, sizeof err);
-	if (DD_EXPECT_OK(t, fd_render_document(doc, 100, t->alloc, &page, &err)))
+	const ld_rect label_area = {150, 405, 350, 445};
+	if (DD_EXPECT_OK(t, fd_render_document(doc, 100, NULL, t->alloc, &page, &err)))
 	{
 		DD_EXPECT_EQ_I64(t, 1100, page.width);
 		DD_EXPECT_EQ_I64(t, 850, page.height);
+		DD_EXPECT_EQ_U64(t, 0, pixels_unlike(&page, label_area, 0xFFC02020u));
+		fd_image_free(t->alloc, &page);
+	}
+	/* With a text host, as an export and a print have, the label is set on the shape. */
+	const draw_text_host host = draw_test_host();
+	if (DD_EXPECT_OK(t, fd_render_document(doc, 100, &host, t->alloc, &page, &err)))
+	{
+		DD_EXPECT(t, pixels_unlike(&page, label_area, 0xFFC02020u) != 0);
 		fd_image_free(t->alloc, &page);
 
 		char path_buf[FD_TEST_PATH_MAX];
 		const dd_string path = fd_test_temp_path(&tmp, ".png", path_buf);
-		if (DD_EXPECT_OK(t, fd_export_png(doc, path, 100, t->alloc, &err)))
+		if (DD_EXPECT_OK(t, fd_export_png(doc, path, 100, &host, t->alloc, &err)))
 		{
 			test_surface decoded;
 			if (decode_png_file(t, path, &decoded))
@@ -411,7 +439,7 @@ static void exporting_to_an_unavailable_file_fails(dd_test* t)
 		{
 			dd_error err;
 			memset(&err, 0, sizeof err);
-			const dd_status st = fd_export_png(doc, dd_string_make((const uint8_t*)missing_buf, (size_t)n), 100,
+			const dd_status st = fd_export_png(doc, dd_string_make((const uint8_t*)missing_buf, (size_t)n), 100, NULL,
 			                                   t->alloc, &err);
 			DD_EXPECT(t, st != DD_OK);
 			fd_document_destroy(doc);
@@ -443,7 +471,7 @@ static void atomic_png_write_reports_shared_writer_failures(dd_test* t)
 			dd_error err;
 			memset(&err, 0, sizeof err);
 			sys_test_set_atomic_file_failure(failures[i]);
-			const dd_status st = fd_export_png(doc, path, 100, t->alloc, &err);
+			const dd_status st = fd_export_png(doc, path, 100, NULL, t->alloc, &err);
 			sys_test_set_atomic_file_failure(SYS_ATOMIC_TEST_NONE);
 			DD_EXPECT(t, st != DD_OK);
 		}

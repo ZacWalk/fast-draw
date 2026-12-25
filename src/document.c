@@ -3,6 +3,7 @@
 #include "fd.h"
 
 #include "libdesktop/sys/file.h"
+#include "libdesktop/sys/listing.h"
 #include "libdesktop/sys/path.h"
 
 #include <string.h>
@@ -522,20 +523,33 @@ dd_status fd_read_file(dd_string path, const dd_allocator* alloc, uint8_t** out,
 	*out = NULL;
 	*size = 0;
 	/* The path is looked at before it is opened: a device or a pipe is refused by its name, since opening one may wait
-	   for a writer. A link is followed by the open, and its handle checked. */
+	   for a writer. A link is resolved first and what it reaches looked at the same way, so a link to a pipe is refused
+	   before the open too; the handle is checked again after it. */
 	sys_file_info info;
 	dd_status status = sys_path_info(path, &info, error);
 	if (status != DD_OK)
 	{
 		return status;
 	}
-	if (info.kind != SYS_KIND_LINK)
+	uint8_t resolved_text[FD_PATH_TEXT * 2];
+	if (info.kind == SYS_KIND_LINK)
 	{
-		status = check_readable(&info, error);
+		dd_string resolved = {NULL, 0};
+		status = sys_path_canonical(path, dd_slice_u8_make(resolved_text, sizeof resolved_text), &resolved, error);
+		if (status == DD_OK)
+		{
+			status = sys_path_info(resolved, &info, error);
+		}
 		if (status != DD_OK)
 		{
 			return status;
 		}
+		path = resolved;
+	}
+	status = check_readable(&info, error);
+	if (status != DD_OK)
+	{
+		return status;
 	}
 	const sys_open_mode mode = {.access = SYS_ACCESS_READ,
 	                            .disposition = SYS_OPEN_EXISTING,

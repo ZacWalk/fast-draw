@@ -27,11 +27,12 @@ dd_status fd_encode_png(const fd_image* image, const dd_allocator* alloc, const 
 	return status;
 }
 
-dd_status fd_export_png(const fd_document* d, dd_string path, int32_t dpi, const dd_allocator* alloc, dd_error* error)
+dd_status fd_export_png(const fd_document* d, dd_string path, int32_t dpi, const draw_text_host* text,
+                        const dd_allocator* alloc, dd_error* error)
 {
 	fd_image image;
 	memset(&image, 0, sizeof image);
-	dd_status status = fd_render_document(d, dpi, alloc, &image, error);
+	dd_status status = fd_render_document(d, dpi, text, alloc, &image, error);
 	if (status != DD_OK)
 	{
 		return status;

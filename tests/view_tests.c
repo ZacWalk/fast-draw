@@ -196,6 +196,34 @@ static void a_drag_whose_copy_is_refused_leaves_the_drawing_unmodified(dd_test* 
 	fd_view_destroy(v);
 }
 
+static void a_cancelled_copy_drag_selects_the_originals_again(dd_test* t)
+{
+	fd_view* v = fd_view_create(t->alloc, NULL);
+	if (!DD_EXPECT(t, v != NULL))
+	{
+		return;
+	}
+	fd_view_set_viewport(v, (ld_size){800, 600}, 1.0);
+	const fd_object o = fd_object_make(FD_SHAPE_RECTANGLE, (ld_rect){0, 100, 100, 0}, fd_style_default());
+	const uint64_t first = fd_document_add(v->doc, &o);
+	const fd_object other = fd_object_make(FD_SHAPE_RECTANGLE, (ld_rect){200, 100, 300, 0}, fd_style_default());
+	const uint64_t second = fd_document_add(v->doc, &other);
+	fd_view_select(v, first, false);
+	fd_view_select(v, second, true);
+
+	fd_view_left_down(v, device_at(v, (ld_point){50, 50}), FD_CONTROL);
+	fd_view_mouse_move(v, device_at(v, (ld_point){90, 90}), FD_CONTROL);
+	DD_EXPECT_EQ_U64(t, 4, v->doc->count);
+	DD_EXPECT(t, !fd_view_is_selected(v, first) && !fd_view_is_selected(v, second));
+
+	fd_view_cancel_drag(v);
+	DD_EXPECT_EQ_U64(t, 2, v->doc->count);
+	DD_EXPECT_EQ_U64(t, 2, v->selection_count);
+	DD_EXPECT(t, fd_view_is_selected(v, first) && fd_view_is_selected(v, second));
+	DD_EXPECT(t, !fd_document_can_undo(v->doc));
+	fd_view_destroy(v);
+}
+
 static void a_selection_forgets_a_shape_removed_outside_the_view(dd_test* t)
 {
 	fd_view* v = fd_view_create(t->alloc, NULL);
@@ -225,6 +253,7 @@ static const dd_test_case view_cases[] = {
 	{"a_band_selects_what_lies_within_it_at_its_release", a_band_selects_what_lies_within_it_at_its_release},
 	{"a_drag_whose_copy_is_refused_leaves_the_drawing_unmodified",
      a_drag_whose_copy_is_refused_leaves_the_drawing_unmodified},
+	{"a_cancelled_copy_drag_selects_the_originals_again", a_cancelled_copy_drag_selects_the_originals_again},
 	{"a_selection_forgets_a_shape_removed_outside_the_view", a_selection_forgets_a_shape_removed_outside_the_view},
 };
 

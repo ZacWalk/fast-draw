@@ -685,7 +685,8 @@ void fda_report(fda_app* a, const char* message)
 
 bool fda_dialog_shown(const fda_app* a)
 {
-	return ui_view_shown(&a->message.view) || ui_view_shown(&a->prompt.view) || ui_view_shown(&a->paper.view);
+	return a->file_dialog_open || ui_view_shown(&a->message.view) || ui_view_shown(&a->prompt.view) ||
+	       ui_view_shown(&a->paper.view);
 }
 
 void fda_error_message(dd_string action, dd_string path, const dd_error* error, char* out, size_t size)
@@ -978,6 +979,26 @@ static bool clipboard_has_text(const fda_app* a)
 	return !a->headless && !a->offscreen && (pf_clipboard_formats() & PF_CLIP_TEXT) != 0;
 }
 
+/* A native file dialog may be shown: none is open already, and someone is there to answer it - an agent's session out
+   of sight has nobody, as libdesktop's own pickers find. */
+static bool file_dialog_may_show(const fda_app* a)
+{
+	return !a->file_dialog_open && !(pf_agent_active() && a->offscreen);
+}
+
+/* Whether command id shows a file dialog for the active drawing v: Save does for a drawing with no file yet. */
+static bool shows_file_dialog(const fd_view* v, uint32_t id)
+{
+	switch (id)
+	{
+	case FD_CMD_FILE_OPEN:
+	case FD_CMD_FILE_SAVE_AS:
+	case FD_CMD_FILE_EXPORT_PNG: return true;
+	case FD_CMD_FILE_SAVE: return v != NULL && v->doc->path_len == 0;
+	default: return false;
+	}
+}
+
 static void commands_changed(fda_app* a)
 {
 	const fd_view* v = fda_active_view(a);
@@ -1006,9 +1027,21 @@ static void commands_changed(fda_app* a)
 		}
 		uint8_t state = (uint8_t)((enabled ? 0u : (uint32_t)UI_COMMAND_DISABLED) |
 		                          (checked ? (uint32_t)UI_COMMAND_CHECKED : 0u));
-		if (id == (uint32_t)FD_CMD_FILE_PRINT && !fd_print_available())
+		if (!file_dialog_may_show(a) && shows_file_dialog(v, id))
 		{
-			state = (uint8_t)(state | UI_COMMAND_HIDDEN);
+			state = (uint8_t)(state | UI_COMMAND_DISABLED);
+		}
+		if (id == (uint32_t)FD_CMD_FILE_PRINT)
+		{
+			if (!fd_print_available())
+			{
+				state = (uint8_t)(state | UI_COMMAND_HIDDEN);
+			}
+			else if (pf_agent_active() || a->file_dialog_open)
+			{
+				/* fd_print_document refuses the printer dialog in an agent's session, with nobody to answer it. */
+				state = (uint8_t)(state | UI_COMMAND_DISABLED);
+			}
 		}
 		a->command_states[id - 1] = state;
 	}
@@ -1080,6 +1113,16 @@ static bool ask_for(fda_app* a, uint32_t kind, uint64_t token, const char* title
 	{
 		return false;
 	}
+	if (a->file_dialog_open)
+	{
+		fda_report(a, "Another file dialog is open. Close it and try again.");
+		return false;
+	}
+	if (!file_dialog_may_show(a))
+	{
+		fda_report(a, "Not shown, as nobody is there to answer it: the file dialog.");
+		return false;
+	}
 	pf_file_dialog dialog;
 	memset(&dialog, 0, sizeof dialog);
 	dialog.kind = kind;
@@ -1106,6 +1149,11 @@ static bool ask_for(fda_app* a, uint32_t kind, uint64_t token, const char* title
 	else if (status != DD_OK)
 	{
 		fda_report(a, "The file dialog could not be shown.");
+	}
+	else
+	{
+		a->file_dialog_open = true;
+		commands_changed(a);
 	}
 	return status == DD_OK;
 }
@@ -1931,6 +1979,13 @@ static void paint_canvas(fda_app* a, const ui_paint_event* paint)
 /* A file dialog's answer, for a showing of the canvas that is still the one that asked. */
 static void dialog_answered(fda_app* a, const ui_posted* posted)
 {
+	if (posted->token == TOKEN_OPEN || posted->token == TOKEN_SAVE_AS || posted->token == TOKEN_SAVE_CONTINUE ||
+	    posted->token == TOKEN_EXPORT)
+	{
+		/* The native dialog is gone, whether or not its answer is still wanted. */
+		a->file_dialog_open = false;
+		commands_changed(a);
+	}
 	if (posted->generation != a->canvas.view.generation)
 	{
 		/* A stale answer is dropped, but a close waiting on it ends, keeping the drawing, or no close could start. */

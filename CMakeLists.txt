@@ -100,7 +100,7 @@ target_include_directories(fast-draw-lib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/inc
 target_compile_definitions(fast-draw-lib PRIVATE FD_VERSION="${PROJECT_VERSION}")
 
 if(WIN32)
-    target_sources(fast-draw-lib PRIVATE src/print_win.c)
+    target_sources(fast-draw-lib PRIVATE src/print_win.c src/text_win.c)
     target_compile_definitions(fast-draw-lib PRIVATE
         UNICODE
         _UNICODE
@@ -108,8 +108,10 @@ if(WIN32)
         NOMINMAX
         STRICT
     )
+elseif(APPLE)
+    target_sources(fast-draw-lib PRIVATE src/print_none.c src/text_macos.c)
 else()
-    target_sources(fast-draw-lib PRIVATE src/print_none.c)
+    target_sources(fast-draw-lib PRIVATE src/print_none.c src/text_linux.c)
 endif()
 
 dd_c_target(fast-draw-lib)
@@ -119,6 +121,8 @@ target_link_libraries(fast-draw-lib PUBLIC
     libdesktop::ui
     libdesktop::sys
     libfiles::png
+    PRIVATE
+    libdesktop::draw_native
 )
 
 libdesktop_add_app(fast-draw

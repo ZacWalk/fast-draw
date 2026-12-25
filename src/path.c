@@ -425,12 +425,42 @@ static void add_component(fd_path* out, fd_rectf r)
 	fd_path_add_rect(out, lower);
 }
 
+/* Fits the points from first on to r, each axis scaled on its own: a shape whose curves reach past its control points
+   is drawn, hit and clipped within its position all the same. */
+static void fit_points(fd_path* out, uint32_t first, fd_rectf r)
+{
+	float left = 1e30f;
+	float top = 1e30f;
+	float right = -1e30f;
+	float bottom = -1e30f;
+	for (uint32_t i = first; i < out->point_count; ++i)
+	{
+		left = fminf(left, out->points[i].x);
+		top = fminf(top, out->points[i].y);
+		right = fmaxf(right, out->points[i].x);
+		bottom = fmaxf(bottom, out->points[i].y);
+	}
+	const float w = right - left;
+	const float h = bottom - top;
+	if (w <= 1e-6f || h <= 1e-6f)
+	{
+		return;
+	}
+	const float sx = (r.right - r.left) / w;
+	const float sy = (r.bottom - r.top) / h;
+	for (uint32_t i = first; i < out->point_count; ++i)
+	{
+		out->points[i] = pt(r.left + (out->points[i].x - left) * sx, r.top + (out->points[i].y - top) * sy);
+	}
+}
+
 static void add_cloud(fd_path* out, fd_rectf r)
 {
 	enum
 	{
 		bumps = 9
 	};
+	const uint32_t first = out->point_count;
 	const float cx = (r.left + r.right) * 0.5f;
 	const float cy = (r.top + r.bottom) * 0.5f;
 	const float rx = (r.right - r.left) * 0.36f;
@@ -458,6 +488,7 @@ static void add_cloud(fd_path* out, fd_rectf r)
 		fd_path_cubic_to(out, pt(a.x + ox, a.y + oy), pt(b.x + ox, b.y + oy), b);
 	}
 	fd_path_close(out);
+	fit_points(out, first, r);
 }
 
 static void add_actor(fd_path* out, fd_rectf r)

@@ -65,7 +65,7 @@ tests link too, with `print_win.c` on Windows and `print_none.c` elsewhere.
   The hit test builds the same outline at scale 1.
 - **A label needs a text cache**: it is laid out in sans-serif at its style's point size, centred on as many lines as
   it needs within `fd_label_rect` and clipped to it, and drawn only when the caller passes a text cache. The canvas
-  passes one; `fd_render_document` passes none.
+  passes the window's; `fd_render_document` makes its own from the text host it is given.
 - **The model never calls the window**: a view records what it did in `dirty`, `changed` and `cursor`, and
   `after_view` reads them after each event: dirty or a new cursor asks for a paint, and `changed` runs `fda_refresh`,
   which brings the tabs, title, sidebar and command states up to date.
@@ -260,10 +260,14 @@ a short write is `DD_IO`. A save takes the path, marks the drawing saved and kee
 
 `fd_render_document` rasters the page alone, at page × dpi / 100 pixels a side and no more than 32768
 (`DD_TOO_LARGE`): BGRA, cleared to the paper's colour, through a 256 KB growable arena with `DRAW_KERNELS_BEST`. It
-gives `fd_draw_objects` no text cache, so an exported or printed page has no labels. Export renders at
-`FD_EXPORT_DPI` (150), encodes with `lf_encode_png` and writes through `fd_write_file_atomic`. Print, on Windows alone,
-renders at 200 dpi and scales the page to the printable area, keeping its shape, centred; it is refused
-(`DD_REFUSED`) in an agent session, a headless run skips it (`print_tab`), and cancelling its dialog reports nothing.
+makes a text cache and a glyph atlas from the text host it is given, so the labels are set as on the canvas; with no
+host they are left out. An export, on a job's thread, and a print each make the system's text engine for the page
+(`fd_text_host_create`, fenced in `text_win.c`, `text_linux.c` and `text_macos.c`), since the window's is the
+loop's alone. Export renders at `FD_EXPORT_DPI` (150), encodes with `lf_encode_png` and writes through
+`fd_write_file_atomic`. Print, on Windows alone, renders at 200 dpi and scales the page to the printable area, keeping
+its shape, centred; a page the printer's bitmap call does not take is abandoned (`AbortDoc`) and reported, not
+ejected blank. It is refused (`DD_REFUSED`) in an agent session, where `file_print` is disabled so an agent's run of
+it fails; a headless run skips it (`print_tab`), and cancelling its dialog reports nothing.
 
 ## Where this lives
 
@@ -286,6 +290,6 @@ renders at 200 dpi and scales the page to the printable area, keeping its shape,
 | Closing | `app.c` | `close_tab`, `close_window`, `continue_closing`, `ask_to_save`, `prompt_heard`, `canvas_heard` |
 | File dialogs | `app.c` | `ask_for`, `save_tab`, `export_tab`, `dialog_answered` |
 | Starting | `main.c`, `app.c` | `is_test_switch`, `fda_config`, `app_start`, `open_command_line` |
-| Export and print | `png.c`, `print_win.c` | `fd_export_png`, `fd_print_document` |
+| Export and print | `png.c`, `print_win.c`, `text_win.c` | `fd_export_png`, `fd_print_document`, `fd_text_host_create` |
 | The allocator | `heap.c` | `fda_heap`, `fda_heap_usage_now` |
 | Tests | `tests/` | `document_tests.c`, `view_tests.c`; `reactor_tests.c` runs the window headless |

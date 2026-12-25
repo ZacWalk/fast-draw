@@ -2,7 +2,9 @@
 
 #include "fd.h"
 
+#include "libdesktop/draw/atlas.h"
 #include "libdesktop/draw/raster.h"
+#include "libdesktop/draw/text.h"
 
 #include <math.h>
 #include <string.h>
@@ -195,8 +197,62 @@ void fd_image_free(const dd_allocator* alloc, fd_image* image)
 	memset(image, 0, sizeof *image);
 }
 
-dd_status fd_render_document(const fd_document* d, int32_t dpi, const dd_allocator* alloc, fd_image* out,
-                             dd_error* error)
+/* The labels' text cache and glyph atlas for one page, made from host; both null where there is no host. */
+typedef struct page_text
+{
+	draw_text_cache* cache;
+	draw_atlas* atlas;
+} page_text;
+
+static dd_status page_text_make(const draw_text_host* host, const dd_allocator* alloc, page_text* out)
+{
+	memset(out, 0, sizeof *out);
+	if (host == NULL)
+	{
+		return DD_OK;
+	}
+	draw_text_cache_config cache_config;
+	memset(&cache_config, 0, sizeof cache_config);
+	cache_config.fonts = 64;
+	cache_config.entries = 1024;
+	cache_config.arena_bytes = (size_t)1024 * 1024;
+	/* A label holds at most FD_LABEL_CAPACITY bytes, so at most as many glyphs and lines. */
+	cache_config.scratch_glyphs = 4096;
+	cache_config.scratch_lines = 512;
+	dd_status status = draw_text_cache_create(host, &cache_config, alloc, &out->cache);
+	if (status != DD_OK)
+	{
+		out->cache = NULL;
+		return status;
+	}
+	draw_atlas_config atlas_config;
+	memset(&atlas_config, 0, sizeof atlas_config);
+	atlas_config.initial_side = 512;
+	atlas_config.max_side = 2048;
+	atlas_config.colour_max_side = 0;
+	atlas_config.max_glyph_side = 1024;
+	atlas_config.entries = 4096;
+	status = draw_atlas_create(host, &atlas_config, alloc, &out->atlas);
+	if (status != DD_OK)
+	{
+		out->atlas = NULL;
+		draw_text_cache_destroy(out->cache, alloc);
+		out->cache = NULL;
+		return status;
+	}
+	draw_atlas_frame_begin(out->atlas);
+	return DD_OK;
+}
+
+static void page_text_free(page_text* text, const dd_allocator* alloc)
+{
+	draw_atlas_destroy(text->atlas, alloc);
+	draw_text_cache_destroy(text->cache, alloc);
+	memset(text, 0, sizeof *text);
+}
+
+dd_status fd_render_document(const fd_document* d, int32_t dpi, const draw_text_host* text, const dd_allocator* alloc,
+                             fd_image* out, dd_error* error)
 {
 	const int64_t w = (int64_t)d->page.width * dpi / 100;
 	const int64_t h = (int64_t)d->page.height * dpi / 100;
@@ -210,9 +266,16 @@ dd_status fd_render_document(const fd_document* d, int32_t dpi, const dd_allocat
 	{
 		return dd_fail(error, DD_INVALID_ARGUMENT, dd_string_cstr("the page is too large to draw"));
 	}
+	page_text labels;
+	const dd_status made = page_text_make(text, alloc, &labels);
+	if (made != DD_OK)
+	{
+		return dd_fail(error, made, dd_string_cstr("the page's labels could not be set"));
+	}
 	uint8_t* pixels = (uint8_t*)dd_alloc(alloc, size);
 	if (pixels == NULL)
 	{
+		page_text_free(&labels, alloc);
 		return dd_fail(error, DD_NO_MEMORY, dd_string_cstr("not enough memory to draw the page"));
 	}
 
@@ -225,7 +288,7 @@ dd_status fd_render_document(const fd_document* d, int32_t dpi, const dd_allocat
 	draw_list_clear(&rec, all, fd_draw_colour(d->paper, 255));
 	const float scale = (float)dpi / 100.0f;
 	const fd_transform t = {scale, (float)d->page.width * 0.5f * scale, (float)d->page.height * 0.5f * scale};
-	fd_draw_objects(&rec, d, t, NULL, NULL);
+	fd_draw_objects(&rec, d, t, labels.cache, labels.cache != NULL ? &arena : NULL);
 	dd_status status = draw_list_end(&rec);
 	if (status == DD_OK)
 	{
@@ -238,12 +301,14 @@ dd_status fd_render_document(const fd_document* d, int32_t dpi, const dd_allocat
 		frame.target.format = DD_PIXEL_BGRA8;
 		frame.damage = all;
 		frame.list = &list;
+		frame.atlas = labels.atlas;
 		frame.kernels = DRAW_KERNELS_BEST;
 		draw_stats stats;
 		memset(&stats, 0, sizeof stats);
 		status = draw_raster(&frame, &arena, &stats);
 	}
 	dd_arena_free(&arena);
+	page_text_free(&labels, alloc);
 	if (status != DD_OK)
 	{
 		dd_free(alloc, pixels, size);

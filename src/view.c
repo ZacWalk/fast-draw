@@ -104,6 +104,10 @@ void fd_view_destroy(fd_view* v)
 	{
 		dd_free(v->alloc, v->selection, v->selection_capacity * sizeof(uint64_t));
 	}
+	if (v->drag_selection != NULL)
+	{
+		dd_free(v->alloc, v->drag_selection, v->drag_selection_capacity * sizeof(uint64_t));
+	}
 	fd_document_destroy(v->doc);
 	dd_free(v->alloc, v, sizeof(fd_view));
 }
@@ -264,6 +268,38 @@ static void keep_existing_selection(fd_view* v)
 		}
 	}
 	v->selection_count = kept;
+}
+
+/* Keeps the selection for a Ctrl-drag to give back if it is cancelled: the copies it drags are undone with it. */
+static bool keep_drag_selection(fd_view* v)
+{
+	if (v->selection_count > v->drag_selection_capacity)
+	{
+		uint64_t* ids = (uint64_t*)dd_alloc(v->alloc, v->selection_capacity * sizeof(uint64_t));
+		if (ids == NULL)
+		{
+			return false;
+		}
+		if (v->drag_selection != NULL)
+		{
+			dd_free(v->alloc, v->drag_selection, v->drag_selection_capacity * sizeof(uint64_t));
+		}
+		v->drag_selection = ids;
+		v->drag_selection_capacity = v->selection_capacity;
+	}
+	memcpy(v->drag_selection, v->selection, v->selection_count * sizeof(uint64_t));
+	v->drag_selection_count = v->selection_count;
+	return true;
+}
+
+static void restore_drag_selection(fd_view* v)
+{
+	if (v->drag_selection_count != 0 && reserve_selection(v, v->drag_selection_count))
+	{
+		memcpy(v->selection, v->drag_selection, v->drag_selection_count * sizeof(uint64_t));
+		v->selection_count = v->drag_selection_count;
+	}
+	v->drag_selection_count = 0;
 }
 
 void fd_view_select(fd_view* v, uint64_t id, bool add)
@@ -986,17 +1022,28 @@ void fd_view_left_down(fd_view* v, ld_point point, uint32_t mods)
 		}
 		if (v->selection_count != 0 && begin_drag_change(v))
 		{
-			if ((mods & FD_CONTROL) != 0)
+			const bool copying = (mods & FD_CONTROL) != 0;
+			v->drag_selection_count = 0;
+			if (copying && !keep_drag_selection(v))
 			{
-				fd_view_duplicate_selection(v);
+				/* Without the originals to give back, a cancel would leave nothing selected: no copy is made. */
+				fd_document_abandon_change(v->doc);
+				v->drag_change = false;
 			}
-			v->drag = FD_DRAG_MOVE;
-			const fd_object* primary = fd_view_primary(v);
-			if (primary != NULL)
+			else
 			{
-				v->drag_start = primary->position;
+				if (copying)
+				{
+					fd_view_duplicate_selection(v);
+				}
+				v->drag = FD_DRAG_MOVE;
+				const fd_object* primary = fd_view_primary(v);
+				if (primary != NULL)
+				{
+					v->drag_start = primary->position;
+				}
+				capture(v);
 			}
-			capture(v);
 		}
 		invalidate(v);
 		changed(v);
@@ -1120,6 +1167,7 @@ static void end_drag_change(fd_view* v)
 		return;
 	}
 	v->drag_change = false;
+	v->drag_selection_count = 0;
 	fd_document_commit_change(v->doc);
 }
 
@@ -1133,9 +1181,11 @@ void fd_view_cancel_drag(fd_view* v)
 	{
 		fd_document_cancel_change(v->doc);
 		v->drag_change = false;
+		restore_drag_selection(v);
 		keep_existing_selection(v);
 		update_scroll(v);
 	}
+	v->drag_selection_count = 0;
 	v->captured = false;
 	v->drag = FD_DRAG_NONE;
 	v->band_active = false;

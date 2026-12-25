@@ -347,6 +347,9 @@ static void every_shape_produces_geometry(dd_test* t)
 		const fd_rectf bounds = fd_path_bounds(&path);
 		DD_EXPECT(t, bounds.right - bounds.left > 0.0f);
 		DD_EXPECT(t, bounds.bottom - bounds.top > 0.0f);
+		/* What is drawn stays within the position, which bounds the shape for hits, selection and clipping. */
+		DD_EXPECT(t, bounds.left >= -0.01f && bounds.top >= -0.01f);
+		DD_EXPECT(t, bounds.right <= 100.01f && bounds.bottom <= 80.01f);
 	}
 }
 
